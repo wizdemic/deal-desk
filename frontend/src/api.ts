@@ -77,6 +77,161 @@ export type Deal = {
   recent_events: DealEvent[];
 };
 
+type TokenKind =
+  | "buyer"
+  | "deal"
+  | "type"
+  | "direction"
+  | "channel"
+  | "topic"
+  | "campaign"
+  | "note"
+  | "unknown";
+
+export type QuickLogToken = {
+  text: string;
+  start: number; // character offsets in the typed line
+  end: number;
+  kind: TokenKind;
+  value: string | null;
+  problem: string | null;
+};
+
+export type QuickLogMatch = {
+  typed: string;
+  status: "found" | "ambiguous" | "new" | "not_found";
+  id: number | null;
+  label: string | null;
+  candidates: { id: number; label: string; handle: string }[];
+};
+
+export type QuickLogPreview = {
+  tokens: QuickLogToken[];
+  buyer: QuickLogMatch | null;
+  deal: QuickLogMatch | null;
+  campaign: QuickLogMatch | null;
+  entry: {
+    type: string | null;
+    direction: "inbound" | "outbound" | null;
+    channel: string | null;
+    topic: string | null;
+    amount: number | null;
+    pass_reason: string | null;
+    note: string | null;
+  };
+  problems: string[]; // what stops saving
+  creates_buyer: boolean; // saving needs create_buyer: true
+  ok: boolean;
+};
+
+export type QuickLogSaved = { event_id: number; buyer: Person | null; created_buyer: boolean };
+
+// --- F1 campaign tracker (backend/dealdesk/api/tracker.py) ---
+
+export type CampaignType =
+  "listing_copy" | "email_blast" | "external_post" | "direct_outreach";
+export type FunnelMetric =
+  "nda_signed" | "buyer_initiated_contact" | "call_held" | "offer";
+export type ExpectedDirection = "increase" | "decrease";
+export type Conclusion = "supported" | "not_supported" | "inconclusive";
+
+export type Confounders = {
+  price_changed: boolean;
+  seasonal: boolean;
+  overlapping_campaign: boolean; // another campaign ran at the same time
+};
+
+export type Campaign = {
+  id: number;
+  type: CampaignType;
+  name: string;
+  handle: string; // what quick-log takes after camp:
+  headline: string | null;
+  teaser: string | null;
+  description: string | null;
+  segment: string | null; // who an email blast went to
+  hypothesis: string;
+  expected_metric: FunnelMetric;
+  expected_direction: ExpectedDirection;
+  started_at: string;
+  ended_at: string | null;
+  // baseline: a deal's first copy version, nothing to compare with; open: awaiting a conclusion
+  status: "baseline" | "open" | "concluded";
+  conclusion: Conclusion | null;
+  conclusion_note: string | null;
+  confounders: Confounders;
+  created_by: Person;
+};
+
+export type FunnelStage = {
+  metric: FunnelMetric;
+  count: number;
+  rate: number | null; // share of n (0-1); null when n is 0
+  low: number | null; // 95% Wilson interval
+  high: number | null;
+};
+
+export type Funnel = {
+  n: number; // NDAs (copy versions) or buyers touched (other campaigns)
+  stages: FunnelStage[];
+  pass_reasons: { reason: string; count: number }[]; // most common first
+};
+
+export type Verdict =
+  | "too_short" // a version ran under 3 days
+  | "not_a_rate" // NDA hypotheses: compare NDAs per week, no interval
+  | "not_enough_evidence" // n < 15 in either version, or the intervals overlap
+  | "clearly_higher"
+  | "clearly_lower";
+
+export type CopyVersion = {
+  campaign: Campaign;
+  live_days: number;
+  too_short: boolean;
+  ndas_per_week: number;
+  funnel: Funnel;
+  vs_previous: {
+    metric: FunnelMetric;
+    verdict: Verdict;
+    as_expected: boolean | null; // a clear change in the hypothesis's direction
+  } | null; // null for the first version
+};
+
+export type Touch = { campaign_id: number; campaign_name: string; at: string };
+
+export type Tracker = {
+  funnel_version: number;
+  now: string; // the sim time the numbers were computed at
+  copy_versions: CopyVersion[]; // oldest first
+  unattributed_ndas: number;
+  campaigns: { campaign: Campaign; funnel: Funnel }[]; // every other campaign, oldest first
+  attribution: { buyer: Person; first: Touch; last: Touch }[];
+};
+
+export type CampaignRow = Campaign & {
+  deal_slug: string;
+  deal_name: string;
+  owner: Person;
+};
+
+export type CampaignInput = {
+  type: CampaignType;
+  name: string;
+  hypothesis: string;
+  expected_metric: FunnelMetric;
+  expected_direction: ExpectedDirection;
+  copy?: { headline: string; teaser?: string; description?: string }; // listing copy only
+  segment?: string; // email blast only
+  recipient_buyer_ids?: number[]; // email blast or direct outreach
+};
+
+export type ConclusionInput = {
+  conclusion: Conclusion;
+  note?: string;
+  confounders: Confounders;
+};
+
+
 /** The API answered with an error status; `message` is its explanation. */
 export class ApiError extends Error {
   readonly status: number;
@@ -89,7 +244,7 @@ export class ApiError extends Error {
 
 type Options = {
   brokerId?: number; // sent as X-Broker-Id: who is acting (stands in for login)
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT";
   body?: unknown; // sent as JSON
 };
 
@@ -116,6 +271,11 @@ function explain(reply: unknown): string | null {
   if (typeof reply !== "object" || reply === null || !("detail" in reply)) return null;
   const { detail } = reply;
   if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) return detail.map((problem) => problem?.msg ?? "").join("; ");
+  if (Array.isArray(detail)) {
+    // Pydantic prefixes our own validation sentences with "Value error, ": drop it.
+    const clean = (problem: { msg?: unknown }) =>
+      String(problem?.msg ?? "").replace(/^Value error, /, "");
+    return detail.map(clean).join("; ");
+  }
   return null;
 }
