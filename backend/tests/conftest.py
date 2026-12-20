@@ -20,6 +20,21 @@ def test_engine() -> Iterator[Engine]:
 
 
 @pytest.fixture
+def db(test_engine: Engine) -> Iterator[Session]:
+    """A session inside a transaction that is rolled back after the test.
+
+    Nothing a test writes is ever committed, so the test database stays empty.
+    """
+    connection = test_engine.connect()
+    transaction = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    yield session
+    session.close()
+    transaction.rollback()
+    connection.close()
+
+
+@pytest.fixture
 def client(test_engine: Engine) -> Iterator[TestClient]:
     TestSession = sessionmaker(bind=test_engine, expire_on_commit=False)
 
