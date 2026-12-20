@@ -1,8 +1,9 @@
 # Dealdesk: MVP Specification
 
 > Internal tool for business brokers on an online-business marketplace. It helps them spend their time on the buyers and deals most likely to close.
-> Status: Draft v2 · Owner: Nigel · Date: 2026-12-19 · Timebox: 3–4 focused weeks
+> Status: Draft v3 · Owner: Nigel · Updated: 2026-12-20 · No fixed timebox: built in slices, each change reviewed
 > v2 change: **rules first, LLM optional.** The MVP runs without an LLM; an LLM extractor is an optional upgrade, kept only where an evaluation shows it earns its place (see §8 and ADR-001).
+> v3 change: **campaign tracker and weekly round-up first, as a working slice with a React frontend.** Buyer qualification (F3), file imports and login move to later slices. No fixed timebox (see §10 and ADR-002).
 
 ---
 
@@ -57,12 +58,23 @@ The "old workflow" baseline uses a mock spreadsheet + CRM-notes export built fro
 
 ## 5. Scope
 
-### Must-ship (MVP)
-- **F1: Campaign and copy tracker**
-- **F2: Weekly round-up and next steps**
-- **F3: Buyer qualification** (shared across brokers)
-- **F0: Foundation:** multi-broker workspace, simulated clock, shorthand quick-log, file import with **rule-based extraction**, review queue, duplicate-buyer suggestions, due-diligence checklists, draft templates
-- **M: Minimal measurement:** confidence pulse in the digest, manual benchmark sheet, extraction evaluation harness
+### Delivery slices (v3)
+The MVP is built as working slices, in this order. Each slice works end to end in the browser.
+
+**Slice 1: campaign tracker + weekly round-up (first working version)**
+- **F0 (part):** simulated clock, seed generator (writes events directly), shorthand quick-log, due-diligence checklists, draft templates, and a broker switcher in place of login
+- **F1: Campaign and copy tracker**, in full
+- **F2: Weekly round-up and next steps**, with rules R1, R3, R5, R7 and R8 (see "F2 before F3 exists")
+- **M (part):** confidence pulse in the digest, manual benchmark sheet
+- **Frontend:** React + Vite + TypeScript (§8)
+
+**Slice 2: buyer qualification + imports**
+- **F3: Buyer qualification**, and with it rules R2, R4 and R6 (re-routing)
+- **F0.4–F0.7:** file import, rule extractor, review queue, duplicate-buyer suggestions
+- **M:** golden scenarios and the extraction evaluation harness (ADR-001)
+
+**Slice 3: login and demo**
+- **F0.1:** email and password login; demo mode and deployment (§8)
 
 ### Stretch (in priority order)
 1. **LLM extractor** (local, via Ollama) behind the same `Extractor` interface, compared with the rule extractor on the golden set. Enabled per input type only if the evaluation passes the bar in ADR-001
@@ -267,6 +279,12 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
 - Step states: `proposed → accepted → done` or `dismissed` (with a reason: not relevant / already done / wrong data / bad timing) or `snoozed` (until sim date).
 - Dedupe: the same rule + deal + buyer is not proposed again while one is open or snoozed. After dismissal it can return only if the trigger fires again from a new event.
 
+#### F2 before F3 exists (slice 1)
+- R2, R4 and R6 stay off until F3 ships: they are defined by buyer tier or buy-box fit.
+- "Buyers waiting on you" is sorted by wait time only.
+- Deal cards show **most engaged buyers** (top 3 by a count from events: started the contact,
+  diligence questions asked, call held) instead of "top 3 buyers by tier".
+
 #### Today view (home)
 - "Do now" queue: R1 items + accepted steps due today + review-queue count.
 - Quick-log bar always visible at the top.
@@ -440,17 +458,27 @@ Each scenario covers at least one of: email, chat, transcript.
 
 ---
 
-## 10. Delivery plan (4 weeks)
+## 10. Delivery plan
 
-| Week | Deliverables | Exit check |
+No fixed timebox (v3). Work proceeds slice by slice (§5), one reviewed change at a time, and
+favours getting each piece right over speed. Slices 2 and 3 are planned in detail when slice 1
+is done.
+
+### Slice 1 build order
+
+| # | Step | Done when |
 |---|---|---|
-| 1 | Repo, docker compose, schema + migrations, seed generator (DB events + raw files), sim clock, auth + switcher, Deals/Buyers list + detail, **shorthand quick-log** | Advance weeks 1–3 and see events land; logging a touch with shorthand takes ≤10 s |
-| 2 | Importers (email, chat, vtt, csv), **RuleExtractor v1**, review queue, duplicate suggestions, buyer-profile buy-box form, qualification rules v1, golden scenarios + eval harness | Rule extractor precision ≥0.9 on emails and chats; tiers match expected on golden scenarios |
-| 3 | DD checklists, next-step rules v1, draft templates, digest generation + snapshot, Today view, confidence pulse | Full 8-week run produces sensible digests; pulse stored; drafts render for every rule |
-| 4 | Campaign tracker (versions, hypothesis log, funnel, Wilson intervals, first/last touch), re-routing, demo mode, benchmarks, write-up | Benchmark sheet filled; demo deployed; ADR-001 drafted with rule-extractor results |
-| Stretch | **LLMExtractor** + jobs worker + Ollama; run the eval harness against rules; enable per input type only if the ADR-001 bar is met | Eval table comparing rules vs LLM per input type; decision recorded |
+| 0 | Repo, Docker Postgres, backend skeleton, all 23 models, initial migration, schema tests, baseline template, ADR-001 | ✅ Done (2026-12-20) |
+| 1 | Sim clock service + API ("Advance to week N") | Advancing releases that week's events; time never goes backwards |
+| 2 | Seed generator (`--seed 42 --weeks 8`): brokers, deals, buyers, checklists, campaigns and copy versions, 8-week timeline | Same output on every run; no real names |
+| 3 | React app shell: layout, broker switcher, clock bar with Advance, Deals list + detail | Advance weeks 1–3 in the browser and see events land |
+| 4 | Shorthand quick-log: parser, API, command bar | A touch logs in ≤10 s |
+| 5 | F1 campaign tracker: API + pages | Funnel per copy version with n and intervals; a conclusion closes the hypothesis |
+| 6 | F2: checklists, rules, next steps, drafts, digest, Today view, pulse | Accept, dismiss and snooze work; pulse is stored |
 
-**Cut order if slipping** (cut the first item first): collision warning UI → re-routing → Wilson intervals (fall back to "n < 15" label) → view-count CSV → trigram duplicate matching (keep exact match only) → custom per-broker templates (keep defaults).
+**Slice 1 exit check:** advance through all 8 simulated weeks in the browser. The tracker shows
+a funnel per copy version, each week's digest lists waiting buyers, seller blockers and next
+steps, and acting on a step changes what the next digest shows.
 
 ---
 

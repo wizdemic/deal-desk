@@ -5,6 +5,8 @@
 - **Decided by:** Nigel
 - **Related:** SPEC.md §2 (principle 4), §8 (Extractor interface), §9 (evaluation harness),
   Appendix A #1
+- **Note:** schedule references below (timebox, "Week 2") were replaced by slices in ADR-002;
+  the decision itself is unchanged.
 
 ## Context
 
