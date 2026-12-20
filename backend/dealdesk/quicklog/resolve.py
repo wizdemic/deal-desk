@@ -136,7 +136,7 @@ def _campaign(session: Session, deal_id: int, typed: str) -> Match:
     campaigns = session.scalars(
         select(Campaign).where(Campaign.deal_id == deal_id).order_by(Campaign.started_at)
     ).all()
-    choices = {_slug(c.name): Candidate(c.id, c.name, _slug(c.name)) for c in campaigns}
+    choices = {slugify(c.name): Candidate(c.id, c.name, slugify(c.name)) for c in campaigns}
     exact = [choices[typed]] if typed in choices else []
     return _pick(typed, exact, choices)
 
@@ -165,5 +165,6 @@ def _close(typed: str, choices: dict[str, Candidate]) -> list[Candidate]:
     return [choices[key] for key in close]
 
 
-def _slug(name: str) -> str:
+def slugify(name: str) -> str:
+    """A campaign name as typed after camp:, e.g. "Listing v2" -> "listing-v2"."""
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
