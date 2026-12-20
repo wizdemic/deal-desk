@@ -7,6 +7,7 @@ from dealdesk.models.events import Event, Extraction, SourceDocument
 from dealdesk.models.next_steps import DraftTemplate, NextStep, Qualification
 from dealdesk.models.reporting import ConfidencePulse, Digest, Job
 from dealdesk.models.seller import ChecklistItem, ChecklistTemplate, Seller, SellerBlocker
+from dealdesk.models.simulation import SimTimelineItem
 
 __all__ = [
     "Broker",
@@ -30,6 +31,7 @@ __all__ = [
     "Seller",
     "SellerBlocker",
     "SimClock",
+    "SimTimelineItem",
     "SourceDocument",
     "Touch",
 ]
