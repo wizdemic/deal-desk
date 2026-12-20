@@ -1,5 +1,6 @@
 """F1 tracker API: funnels per copy version and campaign, creating campaigns, conclusions."""
 
+from collections import Counter
 from datetime import timedelta
 from decimal import Decimal
 
@@ -142,6 +143,29 @@ def test_tracker_splits_ndas_by_copy_version_and_compares(client: TestClient, wo
     }
     assert v2["campaign"]["status"] == "open"
     assert v2["campaign"]["handle"] == "listing-v2"
+
+
+def test_ndas_by_week_split_by_version_with_empty_weeks_kept(client, world):
+    ava, ben, chen, dana = world.buyers
+    world.event(ava, EventType.NDA_SIGNED, W1 + hours(10))  # week 1, v1
+    world.event(ben, EventType.NDA_SIGNED, W1 + timedelta(days=8))  # week 2, v2
+    world.event(chen, EventType.NDA_SIGNED, W1 + timedelta(days=9))  # week 2, v2
+    world.event(chen, EventType.NDA_SIGNED, W1 + timedelta(days=16))  # repeat NDA: not counted
+    weeks = client.get("/api/deals/bluepine-sync/tracker").json()["ndas_by_week"]
+    # v1 started in week 0; the clock is at the start of week 4, so week 3 is the last.
+    assert [(w["week"], w["ndas"]) for w in weeks] == [
+        (0, []),
+        (1, [{"campaign_id": world.v1.id, "count": 1}]),
+        (2, [{"campaign_id": world.v2.id, "count": 2}]),
+        (3, []),
+    ]
+    assert weeks[1]["starts_at"].startswith("2027-01-04")
+    assert weeks[0]["starts_at"].startswith("2026-12-28")
+
+
+def test_ndas_by_week_is_empty_for_a_deal_with_no_copy_or_ndas(client, world):
+    body = client.get("/api/deals/mosswick-seo-studio/tracker").json()
+    assert body["ndas_by_week"] == []
 
 
 def test_rates_come_with_intervals_and_are_absent_for_an_empty_version(client, world):
@@ -366,8 +390,19 @@ def test_seed_copy_lift_shows_a_winner_after_8_weeks(db: Session, client: TestCl
         advance_week(db, week)
     slug = cast(world)["copy_lift"].key
 
-    v1, v2 = client.get(f"/api/deals/{slug}/tracker").json()["copy_versions"]
+    body = client.get(f"/api/deals/{slug}/tracker").json()
+    v1, v2 = body["copy_versions"]
     assert (v1["funnel"]["n"], stage(v1["funnel"], "buyer_initiated_contact")["count"]) == (25, 3)
     assert (v2["funnel"]["n"], stage(v2["funnel"], "buyer_initiated_contact")["count"]) == (25, 15)
     assert v2["vs_previous"]["verdict"] == "clearly_higher"
     assert v2["vs_previous"]["as_expected"] is True
+
+    # The chart covers history weeks -1 and 0 through week 8, and adds up to the funnels' n.
+    weeks = body["ndas_by_week"]
+    assert [w["week"] for w in weeks] == list(range(-1, 9))
+    per_version = Counter()
+    for w in weeks:
+        for c in w["ndas"]:
+            per_version[c["campaign_id"]] += c["count"]
+    assert per_version == {v1["campaign"]["id"]: 25, v2["campaign"]["id"]: 25}
+    assert all(c["campaign_id"] == v2["campaign"]["id"] for w in weeks[5:] for c in w["ndas"])

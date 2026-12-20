@@ -14,9 +14,11 @@ from dealdesk.tracker.funnel import (
     FUNNEL_VERSION,
     Activity,
     Interval,
+    SignedNda,
     TouchAt,
     Verdict,
     Version,
+    assign_ndas,
     campaign_funnel,
     compare,
     copy_funnels,
@@ -166,6 +168,15 @@ def test_ndas_split_by_the_version_live_at_signing_and_the_switch_moment_goes_to
     assert (v1.version, v1.funnel.n, v1.funnel.stages[CONTACT].count) == (V1, 1, 1)
     assert (v2.version, v2.funnel.n, v2.funnel.stages[CONTACT].count) == (V2, 2, 0)
     assert result.unattributed_ndas == 0
+
+
+def test_assign_ndas_lists_first_ndas_oldest_first_with_their_version():
+    acts = [nda(2, T0 + days(2)), nda(1, T0 - days(3)), nda(1, T0 + days(1)), nda(3, T0 - days(30))]
+    assert assign_ndas([V1, V2], acts) == [
+        SignedNda(3, T0 - days(30), None),  # before any copy version
+        SignedNda(1, T0 - days(3), V1.campaign_id),  # buyer 1's second NDA is ignored
+        SignedNda(2, T0 + days(2), V2.campaign_id),
+    ]
 
 
 def test_only_a_buyers_first_nda_counts():

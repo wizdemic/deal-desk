@@ -6,8 +6,9 @@ FUNNEL_VERSION produced it. Campaign rows are not the event log: setting a concl
 ending a copy version updates the campaign in place (SPEC §8 keeps only events append-only).
 """
 
+from collections import Counter, defaultdict
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from dealdesk.api.brokers import CurrentBroker
 from dealdesk.api.deals import PersonOut
-from dealdesk.clock import sim_now
+from dealdesk.clock import SIM_START, WEEK, sim_now
 from dealdesk.db import SessionDep
 from dealdesk.models import Broker, Buyer, Campaign, Deal, Event, Touch
 from dealdesk.models.campaign import (
@@ -39,6 +40,7 @@ from dealdesk.tracker.funnel import (
     TouchAt,
     Verdict,
     Version,
+    assign_ndas,
     campaign_funnel,
     compare,
     copy_funnels,
@@ -147,11 +149,23 @@ class AttributionOut(BaseModel):
     last: TouchOut  # the same as first when the buyer has one touch
 
 
+class VersionCountOut(BaseModel):
+    campaign_id: int | None  # the copy version; None for NDAs signed while none was live
+    count: int
+
+
+class WeekOut(BaseModel):
+    week: int  # sim week; 0 and -1 are the history weeks before week 1
+    starts_at: datetime
+    ndas: list[VersionCountOut]  # first NDAs signed that week, per copy version; zeros left out
+
+
 class TrackerOut(BaseModel):
     funnel_version: int
     now: datetime  # the sim time the numbers were computed at
     copy_versions: list[CopyVersionOut]  # oldest first
     unattributed_ndas: int  # signed while no copy version was live
+    ndas_by_week: list[WeekOut]  # every week from the first copy version (or NDA) to now
     campaigns: list[CampaignFunnelOut]  # every other campaign, oldest first
     attribution: list[AttributionOut]  # buyers with at least one touch, by name
 
@@ -219,9 +233,8 @@ def read_tracker(slug: str, session: SessionDep) -> TrackerOut:
 
     copies = [(c, by) for c, by in campaigns if c.type is CampaignType.LISTING_COPY]
     others = [(c, by) for c, by in campaigns if c.type is not CampaignType.LISTING_COPY]
-    result = copy_funnels(
-        [Version(c.id, c.started_at, c.ended_at) for c, _ in copies], activities, now
-    )
+    versions = [Version(c.id, c.started_at, c.ended_at) for c, _ in copies]
+    result = copy_funnels(versions, activities, now)
     copy_versions = []
     for i, ((campaign, by), version) in enumerate(zip(copies, result.versions, strict=True)):
         vs = None
@@ -263,6 +276,7 @@ def read_tracker(slug: str, session: SessionDep) -> TrackerOut:
         now=now,
         copy_versions=copy_versions,
         unattributed_ndas=result.unattributed_ndas,
+        ndas_by_week=_ndas_by_week(versions, activities, now),
         campaigns=[
             CampaignFunnelOut(
                 campaign=_campaign_out(c, by, statuses),
@@ -498,6 +512,43 @@ def _funnel(f: Funnel) -> FunnelOut:
             for reason, n in sorted(f.pass_reasons.items(), key=lambda item: (-item[1], item[0]))
         ],
     )
+
+
+def _ndas_by_week(
+    versions: list[Version], activities: list[Activity], now: datetime
+) -> list[WeekOut]:
+    """Weekly NDA counts split by copy version, for the before/after chart.
+
+    Weeks run from the earliest copy version start (or NDA, if earlier) to the week `now` is
+    in, with empty weeks included so the chart's x-axis has no gaps. Before the clock moves,
+    `now` is the start of week 1, and the last week shown is week 0.
+    """
+    signed = assign_ndas(versions, activities)
+    starts = [v.started_at for v in versions] + [nda.at for nda in signed]
+    if not starts:
+        return []
+    counts: dict[int, Counter[int | None]] = defaultdict(Counter)
+    for nda in signed:
+        counts[_week_number(nda.at)][nda.campaign_id] += 1
+    last = _week_number(now - timedelta(microseconds=1))  # "now" is the instant a week ends
+    return [
+        WeekOut(
+            week=week,
+            starts_at=SIM_START + (week - 1) * WEEK,
+            ndas=[
+                VersionCountOut(campaign_id=campaign_id, count=n)
+                for campaign_id, n in counts[week].items()
+            ],
+        )
+        for week in range(_week_number(min(starts)), last + 1)
+    ]
+
+
+def _week_number(moment: datetime) -> int:
+    """The sim week a moment falls in. Unlike clock.week_of, the history weeks before week 1
+    keep their own numbers (0, -1) instead of all becoming 0, so the chart can tell them apart.
+    """
+    return (moment - SIM_START) // WEEK + 1
 
 
 def _comparison(c: Comparison) -> ComparisonOut:

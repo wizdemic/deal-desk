@@ -174,30 +174,46 @@ class CopyFunnels:
     unattributed_ndas: int  # signed while no copy version was live (shouldn't happen)
 
 
-def copy_funnels(
-    versions: Sequence[Version], activities: Sequence[Activity], now: datetime
-) -> CopyFunnels:
-    """Split a deal's NDA signers between its copy versions, then follow each signer onward.
+@dataclass(frozen=True)
+class SignedNda:
+    buyer_id: int
+    at: datetime
+    campaign_id: int | None  # the copy version live at signing; None if none was
 
-    An NDA belongs to the version live when it was signed, and that buyer's later stages
-    follow the NDA's version (SPEC F1). Windows are half-open, [started_at, ended_at), so an
-    NDA signed at the moment of a switch belongs to the new copy. A buyer's first NDA on the
-    deal is the one that counts.
+
+def assign_ndas(versions: Sequence[Version], activities: Sequence[Activity]) -> list[SignedNda]:
+    """Each buyer's first NDA on the deal, and the copy version it belongs to, oldest first.
+
+    An NDA belongs to the version live when it was signed (SPEC F1). Windows are half-open,
+    [started_at, ended_at), so an NDA signed at the moment of a switch belongs to the new copy.
+    A buyer's first NDA on the deal is the one that counts. The funnels and the weekly chart
+    both use this, so they can never disagree about where an NDA went.
     """
     ordered = sorted(versions, key=lambda v: v.started_at)
     first_nda: dict[int, datetime] = {}
     for a in sorted(activities, key=lambda a: a.at):
         if a.type is EventType.NDA_SIGNED:
             first_nda.setdefault(a.buyer_id, a.at)
+    signed = []
+    for buyer_id, at in first_nda.items():
+        live = next((v for v in ordered if _live_at(v, at)), None)
+        signed.append(SignedNda(buyer_id, at, live.campaign_id if live else None))
+    return signed
 
+
+def copy_funnels(
+    versions: Sequence[Version], activities: Sequence[Activity], now: datetime
+) -> CopyFunnels:
+    """Split a deal's NDA signers between its copy versions, then follow each signer onward:
+    a buyer's later stages follow their NDA's version (SPEC F1)."""
+    ordered = sorted(versions, key=lambda v: v.started_at)
     signers: dict[int, list[Journey]] = {v.campaign_id: [] for v in ordered}
     unattributed = 0
-    for buyer_id, signed_at in first_nda.items():
-        live = next((v for v in ordered if _live_at(v, signed_at)), None)
-        if live is None:
+    for nda in assign_ndas(ordered, activities):
+        if nda.campaign_id is None:
             unattributed += 1
         else:
-            signers[live.campaign_id].append(journey(buyer_id, activities, signed_at))
+            signers[nda.campaign_id].append(journey(nda.buyer_id, activities, nda.at))
 
     results = []
     for v in ordered:
