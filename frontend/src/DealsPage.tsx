@@ -34,6 +34,14 @@ export function DealsPage() {
     queryFn: () => api<DealRow[]>(`/deals?scope=${scope}`, { brokerId: broker.id }),
   });
 
+  // Change only "scope", keeping any other setting in the URL.
+  const chooseScope = (value: string) =>
+    setParams((current) => {
+      if (value === "firm") current.set("scope", "firm");
+      else current.delete("scope");
+      return current;
+    });
+
   return (
     <>
       <Group justify="space-between" mb="md">
@@ -41,14 +49,7 @@ export function DealsPage() {
         <SegmentedControl
           transitionDuration={0} // a view switch, used often: no sliding indicator
           value={scope}
-          onChange={(value) =>
-            // Change only "scope", keeping any other setting in the URL.
-            setParams((current) => {
-              if (value === "firm") current.set("scope", "firm");
-              else current.delete("scope");
-              return current;
-            })
-          }
+          onChange={chooseScope}
           data={[
             { value: "mine", label: "My deals" },
             { value: "firm", label: "Whole firm" },
@@ -60,7 +61,18 @@ export function DealsPage() {
           {deals.error.message}
         </Alert>
       )}
-      {deals.data?.length === 0 && <Text c="dimmed">No deals yet.</Text>}
+      {deals.data?.length === 0 &&
+        (scope === "mine" ? (
+          // Their own list is empty, but colleagues may have deals: offer the way there.
+          <Text c="dimmed">
+            You don't own any deals yet.{" "}
+            <Anchor component="button" onClick={() => chooseScope("firm")}>
+              See the whole firm's deals
+            </Anchor>
+          </Text>
+        ) : (
+          <Text c="dimmed">No deals yet.</Text>
+        ))}
       {deals.data && deals.data.length > 0 && (
         <DealsTable deals={deals.data} showOwner={scope === "firm"} />
       )}
