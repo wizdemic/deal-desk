@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from dealdesk import clock as sim_clock
+from dealdesk import simulation
 from dealdesk.db import SessionDep
 from dealdesk.models import SimClock
 
@@ -15,6 +16,10 @@ router = APIRouter(prefix="/clock", tags=["clock"])
 class ClockOut(BaseModel):
     current_week: int  # the last week that has fully happened
     sim_now: datetime  # the current sim time: 00:00 on the Monday after current_week
+
+
+class AdvanceOut(ClockOut):
+    released: dict[str, int]  # how many scripted changes of each kind were applied
 
 
 class AdvanceIn(BaseModel):
@@ -31,10 +36,15 @@ def read_clock(session: SessionDep) -> ClockOut:
 
 
 @router.post("/advance")
-def advance_clock(body: AdvanceIn, session: SessionDep) -> ClockOut:
+def advance_clock(body: AdvanceIn, session: SessionDep) -> AdvanceOut:
+    """Advance the clock and release the scripted changes now due, all in one transaction."""
     try:
-        clock = sim_clock.advance_to(session, body.week)
+        result = simulation.advance_week(session, body.week)
     except sim_clock.ClockError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     session.commit()
-    return _out(clock)
+    return AdvanceOut(
+        current_week=result.clock.current_week,
+        sim_now=result.clock.sim_now,
+        released=dict(result.released),
+    )

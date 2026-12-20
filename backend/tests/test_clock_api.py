@@ -20,6 +20,7 @@ def test_advance_moves_the_clock_and_is_remembered(client: TestClient) -> None:
     assert response.json()["current_week"] == 3
     assert client.get("/api/clock").json()["current_week"] == 3
     assert response.json()["sim_now"].startswith(week_start(4).date().isoformat())
+    assert response.json()["released"] == {}  # no scripted timeline in this test
 
 
 def test_advancing_backwards_is_a_conflict(client: TestClient) -> None:
