@@ -50,7 +50,7 @@ export function DealsPage() {
             })
           }
           data={[
-            { value: "mine", label: `${broker.name}'s deals` },
+            { value: "mine", label: "My deals" },
             { value: "firm", label: "Whole firm" },
           ]}
         />
