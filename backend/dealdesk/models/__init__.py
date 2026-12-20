@@ -4,6 +4,7 @@ from dealdesk.models.buyer import Buyer, BuyerIdentity, Fact, MergeRecord
 from dealdesk.models.campaign import Campaign, Touch
 from dealdesk.models.core import Broker, Deal, DealStageChange, SimClock
 from dealdesk.models.events import Event, Extraction, SourceDocument
+from dealdesk.models.next_steps import DraftTemplate, NextStep, Qualification
 from dealdesk.models.seller import ChecklistItem, ChecklistTemplate, Seller, SellerBlocker
 
 __all__ = [
@@ -15,10 +16,13 @@ __all__ = [
     "ChecklistTemplate",
     "Deal",
     "DealStageChange",
+    "DraftTemplate",
     "Event",
     "Extraction",
     "Fact",
     "MergeRecord",
+    "NextStep",
+    "Qualification",
     "Seller",
     "SellerBlocker",
     "SimClock",
