@@ -15,9 +15,13 @@ import { Link, useSearchParams } from "react-router";
 
 import { api, type DealRow } from "./api";
 import { useBroker } from "./broker";
-import { MODELS, STAGES, money, simDay } from "./format";
+import { useClock } from "./ClockBar";
+import { MODELS, STAGES, count, money, simDay } from "./format";
 
 type Scope = "mine" | "firm";
+
+// Numbers and dates: equal-width digits so columns line up, and never split across lines.
+const FIGURE = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" } as const;
 
 export function DealsPage() {
   const { broker } = useBroker();
@@ -37,7 +41,14 @@ export function DealsPage() {
         <SegmentedControl
           transitionDuration={0} // a view switch, used often: no sliding indicator
           value={scope}
-          onChange={(value) => setParams(value === "firm" ? { scope: "firm" } : {})}
+          onChange={(value) =>
+            // Change only "scope", keeping any other setting in the URL.
+            setParams((current) => {
+              if (value === "firm") current.set("scope", "firm");
+              else current.delete("scope");
+              return current;
+            })
+          }
           data={[
             { value: "mine", label: `${broker.name}'s deals` },
             { value: "firm", label: "Whole firm" },
@@ -58,43 +69,65 @@ export function DealsPage() {
 }
 
 function DealsTable({ deals, showOwner }: { deals: DealRow[]; showOwner: boolean }) {
+  const now = useClock().data?.sim_now; // dates outside the sim's year show their year
   return (
-    <Table striped highlightOnHover>
-      <Table.Thead>
-        <Table.Tr>
-          <Table.Th>Deal</Table.Th>
-          {showOwner && <Table.Th>Owner</Table.Th>}
-          <Table.Th>Model</Table.Th>
-          <Table.Th>Stage</Table.Th>
-          <Table.Th ta="right">Asking</Table.Th>
-          <Table.Th ta="right">NDAs</Table.Th>
-          <Table.Th ta="right">Offers</Table.Th>
-          <Table.Th ta="right">Passes</Table.Th>
-          <Table.Th>Last activity</Table.Th>
-        </Table.Tr>
-      </Table.Thead>
-      <Table.Tbody>
-        {deals.map((deal) => (
-          <Table.Tr key={deal.id}>
-            <Table.Td>
-              <Anchor component={Link} to={`/deals/${deal.slug}`}>
-                {deal.name}
-              </Anchor>
-            </Table.Td>
-            {showOwner && <Table.Td>{deal.owner.name}</Table.Td>}
-            <Table.Td>{MODELS[deal.business_model] ?? deal.business_model}</Table.Td>
-            <Table.Td>
-              <StageBadge stage={deal.stage} />
-            </Table.Td>
-            <Table.Td ta="right">{money(deal.asking_price)}</Table.Td>
-            <Table.Td ta="right">{deal.ndas}</Table.Td>
-            <Table.Td ta="right">{deal.offers}</Table.Td>
-            <Table.Td ta="right">{deal.passes}</Table.Td>
-            <Table.Td>{deal.last_activity_at ? simDay(deal.last_activity_at) : "–"}</Table.Td>
+    // Narrower than this, the table scrolls sideways in its own box, not the whole page.
+    <Table.ScrollContainer minWidth={800}>
+      <Table striped highlightOnHover>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Deal</Table.Th>
+            {showOwner && <Table.Th>Owner</Table.Th>}
+            <Table.Th>Model</Table.Th>
+            <Table.Th>Stage</Table.Th>
+            <Table.Th ta="right">Asking</Table.Th>
+            <Table.Th ta="right">NDAs</Table.Th>
+            <Table.Th ta="right">Offers</Table.Th>
+            <Table.Th ta="right">Passes</Table.Th>
+            <Table.Th>Last activity</Table.Th>
           </Table.Tr>
-        ))}
-      </Table.Tbody>
-    </Table>
+        </Table.Thead>
+        <Table.Tbody>
+          {deals.map((deal) => (
+            <Table.Tr key={deal.id}>
+              <Table.Td>
+                {/* At most two lines; the full name is in the tooltip and on the deal page. */}
+                <Anchor
+                  component={Link}
+                  to={`/deals/${deal.slug}`}
+                  lineClamp={2}
+                  title={deal.name}
+                >
+                  {deal.name}
+                </Anchor>
+              </Table.Td>
+              {showOwner && <Table.Td>{deal.owner.name}</Table.Td>}
+              <Table.Td style={{ whiteSpace: "nowrap" }}>
+                {MODELS[deal.business_model] ?? deal.business_model}
+              </Table.Td>
+              <Table.Td>
+                <StageBadge stage={deal.stage} />
+              </Table.Td>
+              <Table.Td ta="right" style={FIGURE}>
+                {money(deal.asking_price)}
+              </Table.Td>
+              <Table.Td ta="right" style={FIGURE}>
+                {count(deal.ndas)}
+              </Table.Td>
+              <Table.Td ta="right" style={FIGURE}>
+                {count(deal.offers)}
+              </Table.Td>
+              <Table.Td ta="right" style={FIGURE}>
+                {count(deal.passes)}
+              </Table.Td>
+              <Table.Td style={FIGURE}>
+                {deal.last_activity_at ? simDay(deal.last_activity_at, now) : "–"}
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
   );
 }
 

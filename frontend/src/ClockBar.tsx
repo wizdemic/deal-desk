@@ -6,9 +6,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AdvanceResult, type Clock } from "./api";
 import { simDate } from "./format";
 
+/** The sim clock. Every caller shares one cached query, so only the first one fetches. */
+export function useClock() {
+  return useQuery({ queryKey: ["clock"], queryFn: () => api<Clock>("/clock") });
+}
+
 export function ClockBar() {
   const queryClient = useQueryClient();
-  const clock = useQuery({ queryKey: ["clock"], queryFn: () => api<Clock>("/clock") });
+  const clock = useClock();
   const advance = useMutation({
     mutationFn: (week: number) =>
       api<AdvanceResult>("/clock/advance", { method: "POST", body: { week } }),

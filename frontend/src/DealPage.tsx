@@ -17,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
 import { ApiError, api, type Deal, type DealEvent } from "./api";
+import { useClock } from "./ClockBar";
 import { StageBadge } from "./DealsPage";
 import {
   CHECKLIST_STATUSES,
@@ -54,6 +55,7 @@ function isNotFound(error: Error): boolean {
 }
 
 function DealDetail({ deal }: { deal: Deal }) {
+  const now = useClock().data?.sim_now; // dates outside the sim's year show their year
   return (
     <>
       <div>
@@ -71,20 +73,20 @@ function DealDetail({ deal }: { deal: Deal }) {
       <Grid>
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Card withBorder>
-            <RecentActivity events={deal.recent_events} />
+            <RecentActivity events={deal.recent_events} now={now} />
           </Card>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 4 }}>
           <Stack>
             <Card withBorder>
-              <Checklist checklist={deal.checklist} />
+              <Checklist checklist={deal.checklist} now={now} />
             </Card>
             <Card withBorder>
               <ListingCopies copies={deal.listing_copies} />
             </Card>
             {deal.stage_history.length > 0 && (
               <Card withBorder>
-                <StageHistory changes={deal.stage_history} />
+                <StageHistory changes={deal.stage_history} now={now} />
               </Card>
             )}
           </Stack>
@@ -119,7 +121,7 @@ function Numbers({ deal }: { deal: Deal }) {
   );
 }
 
-function RecentActivity({ events }: { events: DealEvent[] }) {
+function RecentActivity({ events, now }: { events: DealEvent[]; now?: string }) {
   return (
     <>
       <Title order={4} mb="sm">
@@ -142,10 +144,10 @@ function RecentActivity({ events }: { events: DealEvent[] }) {
             {events.map((event) => (
               <Table.Tr key={event.id}>
                 <Table.Td style={{ whiteSpace: "nowrap" }}>
-                  <Text size="sm">{simDayTime(event.occurred_at)}</Text>
+                  <Text size="sm">{simDayTime(event.occurred_at, now)}</Text>
                   <Group gap={4}>
                     <Text size="xs" c="dimmed">
-                      {event.week === 0 ? "before week 1" : `week ${event.week}`}
+                      {event.week <= 0 ? "before week 1" : `week ${event.week}`}
                     </Text>
                     {event.late && (
                       <Badge
@@ -199,7 +201,7 @@ function via(event: DealEvent): string {
   return [who, event.channel].filter(Boolean).join(" · ");
 }
 
-function Checklist({ checklist }: { checklist: Deal["checklist"] }) {
+function Checklist({ checklist, now }: { checklist: Deal["checklist"]; now?: string }) {
   return (
     <>
       <Title order={4}>Checklist</Title>
@@ -216,7 +218,7 @@ function Checklist({ checklist }: { checklist: Deal["checklist"] }) {
               <Badge
                 color={status.color}
                 variant="light"
-                title={since ? `since ${simDay(since)}` : undefined}
+                title={since ? `since ${simDay(since, now)}` : undefined}
               >
                 {status.label}
               </Badge>
@@ -259,7 +261,7 @@ function ListingCopies({ copies }: { copies: Deal["listing_copies"] }) {
   );
 }
 
-function StageHistory({ changes }: { changes: Deal["stage_history"] }) {
+function StageHistory({ changes, now }: { changes: Deal["stage_history"]; now?: string }) {
   const label = (stage: string | null) => (stage ? (STAGES[stage]?.label ?? stage) : "–");
   return (
     <>
@@ -269,7 +271,7 @@ function StageHistory({ changes }: { changes: Deal["stage_history"] }) {
       <Stack gap={4}>
         {changes.map((change, i) => (
           <Text key={i} size="sm">
-            {simDay(change.at)}: {label(change.from_stage)} → {label(change.to_stage)}{" "}
+            {simDay(change.at, now)}: {label(change.from_stage)} → {label(change.to_stage)}{" "}
             <Text span size="xs" c="dimmed">
               by {change.by.name}
             </Text>

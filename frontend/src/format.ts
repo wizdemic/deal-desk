@@ -24,6 +24,18 @@ const SIM_DAY_TIME = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+const SIM_DATE_TIME = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
+
+const COUNT = new Intl.NumberFormat("en-US");
+
 const DOLLARS = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -35,14 +47,28 @@ export function simDate(iso: string): string {
   return SIM_DATE.format(new Date(iso));
 }
 
-/** "Mon 4 Jan", for dates that are clearly this year */
-export function simDay(iso: string): string {
-  return SIM_DAY.format(new Date(iso));
+/**
+ * "Mon 4 Jan", or "Mon, 30 Nov 2026" when the date falls in a different year from `now`
+ * (the sim clock's time). Without `now` the year is never shown.
+ */
+export function simDay(iso: string, now?: string): string {
+  const date = new Date(iso);
+  return (otherYear(date, now) ? SIM_DATE : SIM_DAY).format(date);
 }
 
-/** "Tue 5 Jan, 14:00" */
-export function simDayTime(iso: string): string {
-  return SIM_DAY_TIME.format(new Date(iso));
+/** "Tue 5 Jan, 14:00", or "Mon, 28 Dec 2026, 09:00" in a different year from `now` */
+export function simDayTime(iso: string, now?: string): string {
+  const date = new Date(iso);
+  return (otherYear(date, now) ? SIM_DATE_TIME : SIM_DAY_TIME).format(date);
+}
+
+function otherYear(date: Date, now: string | undefined): boolean {
+  return now !== undefined && date.getUTCFullYear() !== new Date(now).getUTCFullYear();
+}
+
+/** "1,284" */
+export function count(n: number): string {
+  return COUNT.format(n);
 }
 
 /** "$280,000", or "–" when unknown */
