@@ -7,7 +7,6 @@ import {
   Card,
   Grid,
   Group,
-  Loader,
   SimpleGrid,
   Stack,
   Table,
@@ -40,7 +39,6 @@ export function DealPage() {
       <Anchor component={Link} to="/deals" size="sm">
         ← Deals
       </Anchor>
-      {deal.isPending && <Loader />}
       {deal.isError && (
         <Alert color="red" title={isNotFound(deal.error) ? "No such deal" : "Couldn't load deal"}>
           {deal.error.message}

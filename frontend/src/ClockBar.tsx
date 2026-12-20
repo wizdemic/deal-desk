@@ -25,9 +25,10 @@ export function ClockBar() {
       <Text size="sm">
         {simDate(clock.data.sim_now)} · start of week {nextWeek}
       </Text>
+      {/* No loading spinner: a week releases in well under 300 ms, so it would only flash. */}
       <Button
         size="xs"
-        loading={advance.isPending}
+        disabled={advance.isPending}
         onClick={() => advance.mutate(nextWeek)}
         title={`Play out week ${nextWeek}: release everything scripted to happen in it`}
       >

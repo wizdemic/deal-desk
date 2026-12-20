@@ -1,7 +1,7 @@
 // The acting broker: who you are working as, until login exists (SPEC F0.1).
 // The choice is remembered in the browser, so a reload keeps it.
 
-import { Alert, Center, Loader, Select } from "@mantine/core";
+import { Alert, Select } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
@@ -22,13 +22,8 @@ export function BrokerProvider({ children }: { children: ReactNode }) {
   const [chosenId, setChosenId] = useState(() => Number(localStorage.getItem(STORAGE_KEY)));
   const brokers = useQuery({ queryKey: ["brokers"], queryFn: () => api<Broker[]>("/brokers") });
 
-  if (brokers.isPending) {
-    return (
-      <Center h="100vh">
-        <Loader />
-      </Center>
-    );
-  }
+  // No spinner while loading: the API answers in milliseconds, so one would only flash.
+  if (brokers.isPending) return null;
   if (brokers.isError) {
     return (
       <Alert color="red" title="Can't reach the Dealdesk API" m="xl">

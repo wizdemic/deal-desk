@@ -5,7 +5,6 @@ import {
   Anchor,
   Badge,
   Group,
-  Loader,
   SegmentedControl,
   Table,
   Text,
@@ -36,6 +35,7 @@ export function DealsPage() {
       <Group justify="space-between" mb="md">
         <Title order={3}>Deals</Title>
         <SegmentedControl
+          transitionDuration={0} // a view switch, used often: no sliding indicator
           value={scope}
           onChange={(value) => setParams(value === "firm" ? { scope: "firm" } : {})}
           data={[
@@ -44,7 +44,6 @@ export function DealsPage() {
           ]}
         />
       </Group>
-      {deals.isPending && <Loader />}
       {deals.isError && (
         <Alert color="red" title="Couldn't load deals">
           {deals.error.message}
