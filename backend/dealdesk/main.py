@@ -4,12 +4,14 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from dealdesk.api import brokers, clock
+from dealdesk.api import brokers, clock, deals, quicklog
 from dealdesk.db import SessionDep
 
 app = FastAPI(title="Dealdesk API", version="0.1.0")
 app.include_router(clock.router, prefix="/api")
 app.include_router(brokers.router, prefix="/api")
+app.include_router(deals.router, prefix="/api")
+app.include_router(quicklog.router, prefix="/api")
 
 
 @app.get("/health")
