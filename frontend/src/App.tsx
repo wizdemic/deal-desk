@@ -1,10 +1,11 @@
 // The app's frame: header (name, clock, broker switcher) and the pages under it.
 
 import { AppShell, Group, Text, Title } from "@mantine/core";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 
 import { BrokerProvider, BrokerSwitcher } from "./broker";
 import { ClockBar } from "./ClockBar";
+import { DealPage } from "./DealPage";
 import { DealsPage } from "./DealsPage";
 
 export function App() {
@@ -25,7 +26,7 @@ export function App() {
             <Routes>
               <Route path="/" element={<Navigate to="/deals" replace />} />
               <Route path="/deals" element={<DealsPage />} />
-              <Route path="/deals/:slug" element={<DealPlaceholder />} />
+              <Route path="/deals/:slug" element={<DealPage />} />
               <Route path="*" element={<Text>There's no page here.</Text>} />
             </Routes>
           </AppShell.Main>
@@ -33,10 +34,4 @@ export function App() {
       </BrokerProvider>
     </BrowserRouter>
   );
-}
-
-// Stand-in until the deal page is built (next file).
-function DealPlaceholder() {
-  const { slug } = useParams();
-  return <Text>Deal {slug} goes here.</Text>;
 }

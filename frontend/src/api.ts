@@ -26,6 +26,57 @@ export type DealRow = {
   last_activity_at: string | null; // when the latest event on the deal happened
 };
 
+export type ChecklistItem = {
+  key: string;
+  label: string;
+  status: "not_requested" | "requested" | "received" | "verified";
+  requested_at: string | null;
+  received_at: string | null;
+  verified_at: string | null;
+};
+
+export type ListingCopy = {
+  name: string;
+  headline: string | null;
+  hypothesis: string;
+  started_at: string;
+  ended_at: string | null; // null while it's the live version
+};
+
+export type StageChange = { from_stage: string | null; to_stage: string; at: string; by: Person };
+
+export type DealEvent = {
+  id: number;
+  occurred_at: string;
+  week: number; // sim week it happened in; 0 means before the simulation started
+  late: boolean; // arrived after the week it happened in had ended
+  type: string;
+  channel: string | null;
+  direction: "inbound" | "outbound" | null;
+  buyer: Person | null;
+  logged_by: Person;
+  note: string | null;
+  pass_reason: string | null;
+  details: Record<string, unknown>;
+};
+
+export type Deal = {
+  id: number;
+  slug: string;
+  name: string;
+  niche: string | null;
+  business_model: string;
+  stage: string;
+  asking_price: number | null;
+  ttm_revenue: number | null;
+  ttm_profit: number | null;
+  owner: Person;
+  checklist: { total: number; received: number; verified: number; items: ChecklistItem[] };
+  listing_copies: ListingCopy[];
+  stage_history: StageChange[];
+  recent_events: DealEvent[];
+};
+
 /** The API answered with an error status; `message` is its explanation. */
 export class ApiError extends Error {
   readonly status: number;

@@ -15,6 +15,15 @@ const SIM_DAY = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+const SIM_DAY_TIME = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
+
 const DOLLARS = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -29,6 +38,11 @@ export function simDate(iso: string): string {
 /** "Mon 4 Jan", for dates that are clearly this year */
 export function simDay(iso: string): string {
   return SIM_DAY.format(new Date(iso));
+}
+
+/** "Tue 5 Jan, 14:00" */
+export function simDayTime(iso: string): string {
+  return SIM_DAY_TIME.format(new Date(iso));
 }
 
 /** "$280,000", or "–" when unknown */
@@ -51,4 +65,38 @@ export const MODELS: Record<string, string> = {
   saas: "SaaS",
   content: "Content",
   agency: "Agency",
+};
+
+export const EVENT_TYPES: Record<string, string> = {
+  nda_signed: "NDA signed",
+  message: "Message",
+  call: "Call",
+  meeting: "Meeting",
+  diligence_question: "Diligence question",
+  call_requested: "Call requested",
+  offer: "Offer",
+  pass: "Pass",
+  open_ask_on_broker: "Broker promised",
+  note: "Note",
+  correction: "Correction",
+};
+
+export const PASS_REASONS: Record<string, string> = {
+  valuation: "valuation",
+  financials_unverified: "financials unverified",
+  customer_concentration: "customer concentration",
+  supplier_dependence: "supplier dependence",
+  owner_dependence: "owner dependence",
+  declining_trend: "declining trend",
+  model_or_niche_fit: "model or niche fit",
+  deal_size: "deal size",
+  timing: "timing",
+  other: "other",
+};
+
+export const CHECKLIST_STATUSES: Record<string, { label: string; color: string }> = {
+  not_requested: { label: "Not requested", color: "gray" },
+  requested: { label: "Requested", color: "orange" },
+  received: { label: "Received", color: "blue" },
+  verified: { label: "Verified", color: "green" },
 };
