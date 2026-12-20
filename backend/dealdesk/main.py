@@ -1,17 +1,14 @@
 """FastAPI application: the entry point uvicorn runs."""
 
-from typing import Annotated
-
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
 
-from dealdesk.db import get_session
+from dealdesk.api import clock
+from dealdesk.db import SessionDep
 
 app = FastAPI(title="Dealdesk API", version="0.1.0")
-
-SessionDep = Annotated[Session, Depends(get_session)]
+app.include_router(clock.router, prefix="/api")
 
 
 @app.get("/health")

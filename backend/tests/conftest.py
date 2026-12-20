@@ -5,7 +5,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from dealdesk.config import get_settings
 from dealdesk.db import get_session
@@ -35,14 +35,12 @@ def db(test_engine: Engine) -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(test_engine: Engine) -> Iterator[TestClient]:
-    TestSession = sessionmaker(bind=test_engine, expire_on_commit=False)
+def client(db: Session) -> Iterator[TestClient]:
+    """Calls the API in-process, using the rolled-back `db` session for every request.
 
-    def override_get_session() -> Iterator[Session]:
-        with TestSession() as session:
-            yield session
-
-    app.dependency_overrides[get_session] = override_get_session
+    Endpoints that commit only commit a savepoint, so nothing reaches the test database.
+    """
+    app.dependency_overrides[get_session] = lambda: db
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
