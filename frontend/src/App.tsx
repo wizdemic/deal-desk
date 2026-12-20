@@ -3,8 +3,9 @@
 import { AppShell, Group, Text, Title } from "@mantine/core";
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router";
 
-import { BrokerProvider, BrokerSwitcher, useBroker } from "./broker";
+import { BrokerProvider, BrokerSwitcher } from "./broker";
 import { ClockBar } from "./ClockBar";
+import { DealsPage } from "./DealsPage";
 
 export function App() {
   return (
@@ -23,7 +24,7 @@ export function App() {
           <AppShell.Main>
             <Routes>
               <Route path="/" element={<Navigate to="/deals" replace />} />
-              <Route path="/deals" element={<DealsPlaceholder />} />
+              <Route path="/deals" element={<DealsPage />} />
               <Route path="/deals/:slug" element={<DealPlaceholder />} />
               <Route path="*" element={<Text>There's no page here.</Text>} />
             </Routes>
@@ -34,12 +35,7 @@ export function App() {
   );
 }
 
-// Stand-ins until the Deals pages are built (next files).
-function DealsPlaceholder() {
-  const { broker } = useBroker();
-  return <Text>Deals for {broker.name} go here.</Text>;
-}
-
+// Stand-in until the deal page is built (next file).
 function DealPlaceholder() {
   const { slug } = useParams();
   return <Text>Deal {slug} goes here.</Text>;

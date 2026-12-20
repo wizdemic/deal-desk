@@ -4,14 +4,7 @@ import { Button, Group, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type AdvanceResult, type Clock } from "./api";
-
-const DATE = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC", // sim times are UTC; don't shift them into the browser's zone
-});
+import { simDate } from "./format";
 
 export function ClockBar() {
   const queryClient = useQueryClient();
@@ -30,7 +23,7 @@ export function ClockBar() {
   return (
     <Group gap="sm">
       <Text size="sm">
-        {DATE.format(new Date(clock.data.sim_now))} · start of week {nextWeek}
+        {simDate(clock.data.sim_now)} · start of week {nextWeek}
       </Text>
       <Button
         size="xs"

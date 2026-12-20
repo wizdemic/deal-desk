@@ -10,6 +10,22 @@ export type Clock = {
 
 export type AdvanceResult = Clock & { released: Record<string, number> };
 
+export type Person = { id: number; name: string };
+
+export type DealRow = {
+  id: number;
+  slug: string;
+  name: string;
+  business_model: string;
+  stage: string;
+  asking_price: number | null;
+  owner: Person;
+  ndas: number;
+  offers: number;
+  passes: number;
+  last_activity_at: string | null; // when the latest event on the deal happened
+};
+
 /** The API answered with an error status; `message` is its explanation. */
 export class ApiError extends Error {
   readonly status: number;
