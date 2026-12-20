@@ -14,6 +14,7 @@ import {
   Title,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import { Link, useParams } from "react-router";
 
 import { ApiError, api, type Deal, type DealEvent } from "./api";
@@ -30,6 +31,9 @@ import {
   simDay,
   simDayTime,
 } from "./format";
+
+// The tracker brings the chart library (about 140 KB gzipped): load it only on deal pages.
+const Tracker = lazy(() => import("./Tracker").then((module) => ({ default: module.Tracker })));
 
 export function DealPage() {
   const { slug = "" } = useParams();
@@ -92,6 +96,9 @@ function DealDetail({ deal }: { deal: Deal }) {
           </Stack>
         </Grid.Col>
       </Grid>
+      <Suspense>
+        <Tracker slug={deal.slug} />
+      </Suspense>
     </>
   );
 }

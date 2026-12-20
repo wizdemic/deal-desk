@@ -126,6 +126,8 @@ export type QuickLogPreview = {
 
 export type QuickLogSaved = { event_id: number; buyer: Person | null; created_buyer: boolean };
 
+export type BuyerOption = { id: number; name: string; company: string | null }; // GET /buyers
+
 // --- F1 campaign tracker (backend/dealdesk/api/tracker.py) ---
 
 export type CampaignType =
@@ -199,11 +201,18 @@ export type CopyVersion = {
 
 export type Touch = { campaign_id: number; campaign_name: string; at: string };
 
+export type NdaWeek = {
+  week: number; // sim week; 0 and -1 are the history weeks before week 1
+  starts_at: string;
+  ndas: { campaign_id: number | null; count: number }[]; // per copy version; zeros left out
+};
+
 export type Tracker = {
   funnel_version: number;
   now: string; // the sim time the numbers were computed at
   copy_versions: CopyVersion[]; // oldest first
   unattributed_ndas: number;
+  ndas_by_week: NdaWeek[]; // every week from the first copy version (or NDA) to now
   campaigns: { campaign: Campaign; funnel: Funnel }[]; // every other campaign, oldest first
   attribution: { buyer: Person; first: Touch; last: Touch }[];
 };

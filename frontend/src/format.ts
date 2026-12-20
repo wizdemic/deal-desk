@@ -1,5 +1,7 @@
 // How values are shown: money, sim dates, and labels for stages and business models.
 
+import type { CampaignType, Conclusion, FunnelMetric } from "./api";
+
 const SIM_DATE = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
   day: "numeric",
@@ -71,6 +73,11 @@ export function count(n: number): string {
   return COUNT.format(n);
 }
 
+/** A share as a whole percentage: 0.6 -> "60%" */
+export function percent(share: number): string {
+  return `${Math.round(share * 100)}%`;
+}
+
 /** "$280,000", or "–" when unknown */
 export function money(amount: number | null): string {
   return amount === null ? "–" : DOLLARS.format(amount);
@@ -105,6 +112,27 @@ export const EVENT_TYPES: Record<string, string> = {
   open_ask_on_broker: "Broker promised",
   note: "Note",
   correction: "Correction",
+};
+
+// Typed by their unions, so a missing label fails the type-check and forms can list them all.
+export const METRICS: Record<FunnelMetric, string> = {
+  nda_signed: "NDA signed",
+  buyer_initiated_contact: "Buyer-initiated contact",
+  call_held: "Call held",
+  offer: "Offer / LOI",
+};
+
+export const CAMPAIGN_TYPES: Record<CampaignType, string> = {
+  listing_copy: "Listing copy",
+  email_blast: "Email blast",
+  external_post: "External post",
+  direct_outreach: "Direct outreach",
+};
+
+export const CONCLUSIONS: Record<Conclusion, { label: string; color: string }> = {
+  supported: { label: "Supported", color: "green" },
+  not_supported: { label: "Not supported", color: "red" },
+  inconclusive: { label: "Inconclusive", color: "gray" },
 };
 
 export const PASS_REASONS: Record<string, string> = {
