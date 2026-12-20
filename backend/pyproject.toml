@@ -35,3 +35,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Generated migrations contain long SQL strings that the formatter can't wrap.
+"migrations/versions/*" = ["E501"]
