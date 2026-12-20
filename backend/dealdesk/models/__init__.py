@@ -1,6 +1,7 @@
 """Import every model so Base.metadata knows all tables (Alembic reads it)."""
 
 from dealdesk.models.buyer import Buyer, BuyerIdentity, Fact, MergeRecord
+from dealdesk.models.campaign import Campaign, Touch
 from dealdesk.models.core import Broker, Deal, DealStageChange, SimClock
 from dealdesk.models.events import Event, Extraction, SourceDocument
 from dealdesk.models.seller import ChecklistItem, ChecklistTemplate, Seller, SellerBlocker
@@ -9,6 +10,7 @@ __all__ = [
     "Broker",
     "Buyer",
     "BuyerIdentity",
+    "Campaign",
     "ChecklistItem",
     "ChecklistTemplate",
     "Deal",
@@ -21,4 +23,5 @@ __all__ = [
     "SellerBlocker",
     "SimClock",
     "SourceDocument",
+    "Touch",
 ]

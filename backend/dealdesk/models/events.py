@@ -154,4 +154,5 @@ class Event(Base):
     )
     external_id: Mapped[str | None] = mapped_column(String(255))
     extraction_id: Mapped[int | None] = mapped_column(ForeignKey("extraction.id"))
+    campaign_id: Mapped[int | None] = mapped_column(ForeignKey("campaign.id"), index=True)
     corrects_event_id: Mapped[int | None] = mapped_column(ForeignKey("event.id"))
