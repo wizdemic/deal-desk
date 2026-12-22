@@ -297,6 +297,36 @@ def test_the_api_reads_my_digests_and_counts_late_events(client, world, db):
     assert get(client, world.nigel, "/api/digests/9").status_code == 404
 
 
+def put_pulse(client: TestClient, broker: Broker, week: int, slug: str, score: int):
+    return client.put(
+        f"/api/digests/{week}/pulse/{slug}",
+        json={"score": score},
+        headers={"X-Broker-Id": str(broker.id)},
+    )
+
+
+def test_the_pulse_is_scored_once_per_deal_for_the_latest_week(client, world, db):
+    advance_week(db, 3)
+    body = put_pulse(client, world.nigel, 3, "bluepine-sync", 2).json()
+    assert (body["score"], body["answered_at"][:10]) == (2, "2027-01-25")
+    put_pulse(client, world.nigel, 3, "bluepine-sync", 4)  # changed their mind
+    read = get(client, world.nigel, "/api/digests/3").json()
+    assert (read["pulse_open"], read["pulses"]) == (True, {"bluepine-sync": 4})
+    assert get(client, world.alex, "/api/digests/3").json()["pulses"] == {}  # per broker
+
+    advance_week(db, 4)
+    assert get(client, world.nigel, "/api/digests/3").json()["pulse_open"] is False
+    assert put_pulse(client, world.nigel, 3, "bluepine-sync", 5).status_code == 409
+
+
+def test_the_pulse_is_only_for_my_active_deal_cards(client, world, db):
+    advance_week(db, 3)
+    assert put_pulse(client, world.nigel, 3, "mosswick-seo-studio", 3).status_code == 404
+    assert put_pulse(client, world.nigel, 3, "larkspur-lane", 3).status_code == 404  # closed
+    assert put_pulse(client, world.nigel, 3, "bluepine-sync", 6).status_code == 422
+    assert put_pulse(client, world.nigel, 9, "bluepine-sync", 3).status_code == 404
+
+
 # --- the seed -------------------------------------------------------------------------------------
 
 

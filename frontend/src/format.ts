@@ -1,6 +1,15 @@
 // How values are shown: money, sim dates, and labels for stages and business models.
 
-import type { BlockerKind, CampaignType, ChecklistStatus, Conclusion, FunnelMetric } from "./api";
+import type {
+  BlockerKind,
+  CampaignType,
+  ChecklistStatus,
+  Conclusion,
+  DismissReason,
+  FunnelMetric,
+  RuleId,
+  StepStatus,
+} from "./api";
 
 const SIM_DATE = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
@@ -162,3 +171,40 @@ export const CHECKLIST_STATUSES: Record<ChecklistStatus, { label: string; color:
   received: { label: "Received", color: "blue" },
   verified: { label: "Verified", color: "green" },
 };
+
+// --- next steps (F2) ---
+
+/** What each rule is about, in a few words: a step's label next to its wording. */
+export const RULES: Record<RuleId, string> = {
+  R1: "Buyer waiting",
+  R2: "Check in",
+  R3: "Chase seller",
+  R4: "Proof of funds",
+  R5: "Seller talk",
+  R6: "Re-route buyers",
+  R7: "Gone quiet",
+  R8: "Hold off",
+};
+
+export const STEP_STATUSES: Record<StepStatus, { label: string; color: string }> = {
+  proposed: { label: "Suggested", color: "blue" },
+  accepted: { label: "On it", color: "violet" },
+  done: { label: "Done", color: "green" },
+  dismissed: { label: "Dismissed", color: "gray" },
+  snoozed: { label: "Snoozed", color: "yellow" },
+  resolved: { label: "Resolved itself", color: "teal" },
+};
+
+export const DISMISS_REASONS: Record<DismissReason, string> = {
+  not_relevant: "Not relevant",
+  already_done: "Already done",
+  wrong_data: "Wrong data",
+  bad_timing: "Bad timing",
+};
+
+/** The calendar date `days` after a sim time, as the API takes it: "2027-01-25". */
+export function simDatePlus(iso: string, days: number): string {
+  const date = new Date(iso);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}

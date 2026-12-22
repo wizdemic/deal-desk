@@ -8,7 +8,11 @@ export type Clock = {
   sim_now: string; // ISO time: 00:00 on the Monday after current_week
 };
 
-export type AdvanceResult = Clock & { released: Record<string, number> };
+export type AdvanceResult = Clock & {
+  released: Record<string, number>; // scripted changes applied, by kind
+  steps: Record<string, number>; // next steps created, refreshed, woken, resolved, done
+  digests: number; // weekly digests frozen
+};
 
 export type Person = { id: number; name: string };
 
@@ -254,6 +258,97 @@ export type ConclusionInput = {
   confounders: Confounders;
 };
 
+// --- F2 next steps and weekly digest (backend/dealdesk/api/steps.py, digests.py) ---
+
+export type RuleId = "R1" | "R2" | "R3" | "R4" | "R5" | "R6" | "R7" | "R8";
+export type StepStatus = "proposed" | "accepted" | "done" | "dismissed" | "snoozed" | "resolved";
+export type DismissReason = "not_relevant" | "already_done" | "wrong_data" | "bad_timing";
+
+export type Step = {
+  id: number;
+  rule_id: RuleId;
+  rules_version: string;
+  deal: { slug: string; name: string };
+  buyer: Person | null;
+  wording: string;
+  draft: string | null; // a message to edit and send; null for R7 and R8
+  evidence: { kind: "event" | "checklist_item" | "seller_blocker" | "touch"; id: number }[];
+  status: StepStatus;
+  dismiss_reason: DismissReason | null;
+  snooze_until: string | null;
+  created_at: string;
+  status_changed_at: string | null;
+};
+
+export type StepInput =
+  | { status: "proposed" | "accepted" | "done" }
+  | { status: "dismissed"; dismiss_reason: DismissReason }
+  | { status: "snoozed"; snooze_until: string }; // a date, "2027-01-25"
+
+type DealRef = { slug: string; name: string };
+
+export type WeekCounts = {
+  ndas: number;
+  contacts: number; // buyer-initiated
+  calls: number;
+  offers: number;
+  passes: number;
+};
+
+export type PassTheme = { reason: string; count: number };
+
+export type DealCard = {
+  deal: DealRef;
+  stage: string;
+  urgency: { score: number; waiting: number; oldest_seller_days: number; stalled: boolean };
+  this_week: WeekCounts;
+  last_week: WeekCounts;
+  checklist: { total: number; received: number; verified: number };
+  engaged: { buyer: Person; contacts: number; questions: number; calls: number }[];
+  pass_themes: PassTheme[]; // passes that arrived this week, most common first
+  steps: { id: number; rule_id: RuleId; wording: string; status: StepStatus }[]; // as frozen
+};
+
+export type DigestPayload = {
+  digest_version: string;
+  urgency_version: string;
+  week: number;
+  now: string;
+  waiting: {
+    deal: DealRef;
+    buyer: Person;
+    waiting_for: "reply" | "promise";
+    asked: string;
+    since: string;
+    hours: number;
+    note: string | null;
+    topic: string | null;
+    wording: string;
+    draft: string;
+    step_id: number | null;
+  }[]; // longest wait first
+  seller: {
+    deal: DealRef;
+    items: { label: string; days: number }[];
+    blockers: { description: string; days: number }[];
+    wording: string;
+    draft: string;
+    step_id: number | null;
+  }[]; // oldest first
+  deals: DealCard[]; // most urgent first
+  stalled: { deal: DealRef; quiet_days: number; wording: string }[];
+  objections: { deal: DealRef; reasons: PassTheme[]; wording: string; draft: string }[];
+};
+
+export type DigestRow = { week: number; created_at: string };
+
+export type Digest = DigestRow & {
+  rules_version: string;
+  late_events: number; // happened this week, arrived after the digest was made
+  pulse_open: boolean; // the latest week: the pulse can still be answered
+  pulses: Record<string, number>; // deal slug -> 1-5
+  payload: DigestPayload;
+};
 
 /** The API answered with an error status; `message` is its explanation. */
 export class ApiError extends Error {
