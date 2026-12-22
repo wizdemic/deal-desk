@@ -1,14 +1,15 @@
 // The weekly round-up (SPEC F2): "On Monday, I want to know in 5 minutes where each of my
-// deals stands and what to do first." One frozen digest per week (step 6d), read top to
-// bottom: buyers waiting, seller blockers, deal cards by urgency, then lower priority.
+// deals stands." One frozen digest per week, read as a review, not a second to-do list: each
+// thing appears once, as one line, with no step buttons. Acting happens on Today.
 //
-// The digest's text and numbers are as they were when the week ended. Step actions and the
-// pulse are live: a step shows what can be done with it now, or that it's no longer open.
+// The digest's text and numbers are as they were when the week ended. Two things are live:
+// a line whose step has been dealt with since is greyed ("handled since"), and the pulse,
+// asked on the five most urgent deals while the week is open (SPEC S1).
 
 import {
   Alert,
   Anchor,
-  Badge,
+  Box,
   Button,
   Card,
   Group,
@@ -20,30 +21,21 @@ import {
   Title,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 
 import {
   api,
   type DealCard as Card_,
   type Digest,
+  type DigestPayload,
   type DigestRow,
-  type Step,
-  type WeekCounts,
 } from "./api";
 import { useBroker } from "./broker";
-import { count, PASS_REASONS, RULES, simDate, STAGES } from "./format";
-import { Draft, StepActions, useMySteps } from "./Steps";
+import { count, days, FIGURE, PASS_REASONS, simDate, STAGES } from "./format";
+import { useMySteps } from "./Steps";
 
-const FIGURE: CSSProperties = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
-
-const METRICS: { key: keyof WeekCounts; label: string }[] = [
-  { key: "ndas", label: "NDAs" },
-  { key: "contacts", label: "Buyer-initiated contacts" },
-  { key: "calls", label: "Calls" },
-  { key: "offers", label: "Offers" },
-  { key: "passes", label: "Passes" },
-];
+const PULSE_DEALS = 5; // ask about the most urgent few, not every deal every week
 
 export function DigestPage() {
   const { broker } = useBroker();
@@ -56,26 +48,30 @@ export function DigestPage() {
   if (!weeks.data) return null; // no spinner: it answers in milliseconds
   if (weeks.data.length === 0) {
     return (
-      <Stack gap="xs" maw={560}>
+      <Stack gap="xs" maw={960}>
         <Title order={2}>Weekly round-up</Title>
         <Text c="dimmed">
-          No round-up yet. Each one is made when a week ends: advance the clock to finish one.
+          The first round-up is made when week 1 ends. Until then, everything to do is on{" "}
+          <Anchor component={Link} to="/">
+            Today
+          </Anchor>
+          .
         </Text>
       </Stack>
     );
   }
   if (week === undefined) return <Navigate to={`/digest/${weeks.data[0].week}`} replace />;
-  return <WeekDigest week={Number(week)} weeks={weeks.data} />;
+  return <Week week={Number(week)} weeks={weeks.data} />;
 }
 
-function WeekDigest({ week, weeks }: { week: number; weeks: DigestRow[] }) {
+function Week({ week, weeks }: { week: number; weeks: DigestRow[] }) {
   const { broker } = useBroker();
   const navigate = useNavigate();
+  const steps = useMySteps();
   const digest = useQuery({
     queryKey: ["digest", broker.id, week],
     queryFn: () => api<Digest>(`/digests/${week}`, { brokerId: broker.id }),
   });
-  const steps = useMySteps();
 
   const header = (
     <Group justify="space-between" align="flex-end">
@@ -89,19 +85,17 @@ function WeekDigest({ week, weeks }: { week: number; weeks: DigestRow[] }) {
       </div>
       <Select
         aria-label="Week"
-        w={140}
+        w={130}
         allowDeselect={false}
-        comboboxProps={{ transitionProps: { duration: 0 } }}
         value={String(week)}
         data={weeks.map((w) => ({ value: String(w.week), label: `Week ${w.week}` }))}
         onChange={(value) => value && navigate(`/digest/${value}`)}
       />
     </Group>
   );
-
   if (digest.isError) {
     return (
-      <Stack>
+      <Stack maw={960}>
         {header}
         <Text c="red">{digest.error.message}</Text>
       </Stack>
@@ -110,76 +104,119 @@ function WeekDigest({ week, weeks }: { week: number; weeks: DigestRow[] }) {
   if (!digest.data) return header;
 
   const { payload, late_events: late } = digest.data;
+  /** Whether a frozen line's step is still open now: not done, dismissed or resolved. */
+  const stillOpen = (id: number | null) => id !== null && steps.data?.has(id) === true;
+  /** Whether it's on Today now: open, and not snoozed. */
+  const onToday = (id: number) => {
+    const status = steps.data?.get(id)?.status;
+    return status === "proposed" || status === "accepted";
+  };
+  // One line per overdue thing (checklist item or blocker), not one paragraph per deal.
+  const sellerLines = payload.seller.flatMap((s) =>
+    [
+      ...s.items.map((i) => ({ what: i.label, days: i.days, buyers: i.buyers })),
+      ...s.blockers.map((b) => ({ what: b.description, days: b.days, buyers: b.buyers })),
+    ].map((line) => ({ ...line, deal: s.deal, step: s.step_id })),
+  );
+  const lower = payload.stalled.length + payload.objections.length;
+  const waiting = payload.waiting.length;
 
   return (
-    <Stack gap="xl" maw={1100}>
+    <Stack gap="xl" maw={960}>
       {header}
+
+      <Card withBorder padding="md" bg="gray.0">
+        <Group justify="space-between">
+          {/* Tabular figures, but allowed to wrap: it's a sentence, not a column. */}
+          <Text size="sm" style={{ fontVariantNumeric: "tabular-nums" }}>
+            {[
+              `${count(waiting)} ${plural(waiting, "buyer")} waiting`,
+              `${count(sellerLines.length)} seller ${plural(sellerLines.length, "item")} overdue`,
+              `${count(lower)} lower priority`,
+            ].join(" · ")}
+          </Text>
+          <Button component={Link} to="/" size="compact-sm">
+            Act on these in Today
+          </Button>
+        </Group>
+      </Card>
 
       {late > 0 && (
         <Alert color="yellow" variant="light">
-          {count(late)} {late === 1 ? "event" : "events"} arrived late for this week. This
-          round-up stays as it was; they count in the week they arrived.
+          {count(late)} {plural(late, "event")} arrived late for this week. This round-up stays
+          as it was; they count in the week they arrived.
         </Alert>
       )}
 
-      <Section title="Buyers waiting on you" n={payload.waiting.length} empty="No one is waiting.">
+      <Section
+        title="Buyers waiting on you"
+        n={payload.waiting.length}
+        empty="No one was waiting."
+      >
         {payload.waiting.map((w) => (
-          <Item
+          <Line
             key={`${w.deal.slug}-${w.buyer.id}`}
-            wording={w.wording}
+            lead={w.buyer.name}
+            text={waitingText(w)}
             deal={w.deal}
-            draft={w.draft}
-            stepId={w.step_id}
-            steps={steps.data}
-            details={
-              w.also_waiting_on.length > 0 ? (
-                <Text size="xs" c="dimmed">
-                  Also waiting on the seller for: {w.also_waiting_on.join(", ")}
-                </Text>
-              ) : null
+            days={Math.floor(w.hours / 24)}
+            handled={!stillOpen(w.step_id)}
+            extra={
+              w.also_waiting_on.length > 0
+                ? `also waiting on the seller for ${w.also_waiting_on.join(", ")}`
+                : null
             }
           />
         ))}
       </Section>
 
-      <Section title="Seller-side blockers" n={payload.seller.length} empty="Nothing overdue.">
-        {payload.seller.map((s) => (
-          <Item
-            key={s.deal.slug}
-            wording={s.wording}
+      <Section title="Seller items overdue" n={sellerLines.length} empty="Nothing overdue.">
+        {sellerLines.map((s, i) => (
+          <Line
+            key={i}
+            lead={s.what}
+            text={s.buyers.length > 0 ? `for ${s.buyers.join(", ")}` : ""}
             deal={s.deal}
-            draft={s.draft}
-            stepId={s.step_id}
-            steps={steps.data}
-            details={<Outstanding items={s.items} blockers={s.blockers} />}
+            days={s.days}
+            handled={!stillOpen(s.step)}
           />
         ))}
       </Section>
 
-      <Section title="Your deals" n={payload.deals.length} empty="You have no active deals.">
-        <SimpleGrid cols={{ base: 1, lg: 2 }}>
-          {payload.deals.map((card) => (
+      <Section title="Your deals" n={payload.deals.length} empty="You had no active deals.">
+        <SimpleGrid cols={{ base: 1, md: 2 }}>
+          {payload.deals.map((card, i) => (
             <DealCard
               key={card.deal.slug}
               card={card}
+              onToday={card.steps.filter((s) => onToday(s.id)).length}
               digest={digest.data}
-              steps={steps.data}
+              askPulse={i < PULSE_DEALS}
             />
           ))}
         </SimpleGrid>
       </Section>
 
-      {(payload.stalled.length > 0 || payload.objections.length > 0) && (
-        <Section title="Lower priority" n={payload.stalled.length + payload.objections.length}>
+      {lower > 0 && (
+        <Section title="Lower priority" n={lower}>
           {payload.stalled.map((s) => (
-            <Item key={`stalled-${s.deal.slug}`} wording={s.wording} deal={s.deal} />
+            <Line
+              key={`s-${s.deal.slug}`}
+              lead={s.deal.name}
+              text="has gone quiet"
+              deal={null}
+              link={s.deal.slug}
+              days={s.quiet_days}
+            />
           ))}
           {payload.objections.map((o) => (
-            <Item
-              key={`objection-${o.deal.slug}`}
-              wording={o.wording}
-              deal={o.deal}
-              draft={o.draft}
+            <Line
+              key={`o-${o.deal.slug}`}
+              lead={o.deal.name}
+              text={`keeps getting passes for ${reasons(o.reasons)}`}
+              deal={null}
+              link={o.deal.slug}
+              days={null}
             />
           ))}
         </Section>
@@ -191,7 +228,7 @@ function WeekDigest({ week, weeks }: { week: number; weeks: DigestRow[] }) {
 function Section(props: { title: string; n: number; empty?: string; children: ReactNode }) {
   return (
     <section>
-      <Title order={3} mb="sm">
+      <Title order={4} mb={4}>
         {props.title}{" "}
         <Text span c="dimmed" fw={400} style={FIGURE}>
           {count(props.n)}
@@ -202,108 +239,112 @@ function Section(props: { title: string; n: number; empty?: string; children: Re
           {props.empty}
         </Text>
       ) : (
-        <Stack gap="sm">{props.children}</Stack>
+        props.children
       )}
     </section>
   );
 }
 
 /**
- * One line of the digest: what's going on, on which deal, what to do with its step, and its
- * draft. A line without a step id had none open when the digest was made (the broker had
- * dismissed it, or it's a lower-priority note): it gets no actions.
+ * One fact, one line: the lead in bold, the rest, the deal, and the days right-aligned.
+ * `link`: when the lead is itself a deal's name, it links to that deal.
  */
-function Item(props: {
-  wording: string;
-  deal: { slug: string; name: string };
-  draft?: string;
-  stepId?: number | null;
-  steps?: Map<number, Step>; // the open steps, once loaded
-  details?: ReactNode; // more about the line, under its wording
+function Line(props: {
+  lead: string;
+  text: string;
+  deal: { slug: string; name: string } | null;
+  link?: string;
+  days: number | null;
+  handled?: boolean;
+  extra?: string | null;
 }) {
-  const { stepId, steps } = props;
-  return (
-    <Stack gap={4}>
-      <Text size="sm">
-        {props.wording}{" "}
-        <Anchor component={Link} to={`/deals/${props.deal.slug}`} size="sm" c="dimmed">
-          · {props.deal.name}
-        </Anchor>
-      </Text>
-      {props.details}
-      {stepId != null && steps && <StepActions step={steps.get(stepId)} />}
-      {props.draft && (
-        <Draft
-          // A live step's current suggestion and the broker's saved words win over the frozen
-          // text: the draft box is for acting now.
-          suggested={(stepId != null && steps?.get(stepId)?.draft) || props.draft}
-          step={stepId != null ? steps?.get(stepId) : undefined}
-        />
-      )}
-    </Stack>
+  const lead = (
+    <Text span fw={600} inherit>
+      {props.lead}
+    </Text>
   );
-}
-
-/** Everything a seller chase covers, oldest first, with who is waiting on each. */
-function Outstanding(props: {
-  items: { label: string; days: number; buyers: string[] }[];
-  blockers: { description: string; days: number; buyers: string[] }[];
-}) {
-  const rows = [
-    ...props.items.map((i) => ({ what: i.label, days: i.days, buyers: i.buyers })),
-    ...props.blockers.map((b) => ({ what: b.description, days: b.days, buyers: b.buyers })),
-  ];
   return (
-    <Stack gap={0} pl="sm">
-      {rows.map((r, n) => (
-        <Text key={n} size="xs">
-          {r.what},{" "}
-          <Text span size="xs" style={FIGURE}>
-            {r.days} {r.days === 1 ? "day" : "days"}
-          </Text>
-          {r.buyers.length > 0 && (
+    <Group
+      wrap="nowrap"
+      gap="md"
+      py={6}
+      opacity={props.handled ? 0.5 : 1}
+      style={{ borderBottom: "1px solid var(--mantine-color-gray-2)" }}
+    >
+      <Box style={{ flex: 1, minWidth: 0 }}>
+        <Text size="sm">
+          {props.link ? (
+            <Anchor component={Link} to={`/deals/${props.link}`} c="inherit" inherit>
+              {lead}
+            </Anchor>
+          ) : (
+            lead
+          )}{" "}
+          {props.text}
+          {props.deal && (
+            <Text span c="dimmed" inherit>
+              {" · "}
+              <Anchor component={Link} to={`/deals/${props.deal.slug}`} c="dimmed" inherit>
+                {props.deal.name}
+              </Anchor>
+            </Text>
+          )}
+          {props.handled && (
             <Text span size="xs" c="dimmed">
               {" "}
-              · for {r.buyers.join(", ")}
+              · handled since
             </Text>
           )}
         </Text>
-      ))}
-    </Stack>
+        {props.extra && (
+          <Text size="xs" c="dimmed">
+            {props.extra}
+          </Text>
+        )}
+      </Box>
+      <Text size="sm" w={72} ta="right" c="dimmed" style={FIGURE}>
+        {props.days === null ? "" : days(props.days)}
+      </Text>
+    </Group>
   );
 }
 
-function DealCard(props: { card: Card_; digest: Digest; steps?: Map<number, Step> }) {
-  const { card, digest, steps } = props;
-  const stage = STAGES[card.stage] ?? { label: card.stage, color: "gray" };
-  const { checklist } = card;
+const ROWS = [
+  ["NDAs", "ndas"],
+  ["Buyer-initiated contacts", "contacts"],
+  ["Calls", "calls"],
+  ["Offers", "offers"],
+  ["Passes", "passes"],
+] as const;
 
+function DealCard(props: { card: Card_; onToday: number; digest: Digest; askPulse: boolean }) {
+  const { card, onToday } = props;
+  const stage = STAGES[card.stage]?.label ?? card.stage;
   return (
     <Card withBorder padding="md">
-      <Group justify="space-between" wrap="nowrap" mb="xs">
+      <Group justify="space-between" wrap="nowrap">
         <Anchor component={Link} to={`/deals/${card.deal.slug}`} fw={600} lineClamp={1}>
           {card.deal.name}
         </Anchor>
-        <Group gap={6} wrap="nowrap">
-          <Badge variant="light" color={stage.color}>
-            {stage.label}
-          </Badge>
-          <Badge variant="outline" color="gray" style={FIGURE} title={urgencyWhy(card)}>
-            Urgency {card.urgency.score}
-          </Badge>
-        </Group>
+        <Text size="xs" c="dimmed">
+          {stage}
+        </Text>
       </Group>
-
-      <Table withRowBorders={false} verticalSpacing={2} fz="sm" mb="xs">
+      <Text size="xs" c="dimmed" mb="xs">
+        {why(card)}
+      </Text>
+      <Table withRowBorders={false} verticalSpacing={1} fz="sm" mb="xs">
         <Table.Thead>
           <Table.Tr>
             <Table.Th />
             <Table.Th ta="right">This week</Table.Th>
-            <Table.Th ta="right">Last week</Table.Th>
+            <Table.Th ta="right" c="dimmed">
+              Last week
+            </Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {METRICS.map(({ key, label }) => (
+          {ROWS.map(([label, key]) => (
             <Table.Tr key={key}>
               <Table.Td>{label}</Table.Td>
               <Table.Td ta="right" style={FIGURE}>
@@ -316,60 +357,19 @@ function DealCard(props: { card: Card_; digest: Digest; steps?: Map<number, Step
           ))}
         </Table.Tbody>
       </Table>
-
       <Text size="sm">
-        Checklist: {checklist.received}/{checklist.total} received, {checklist.verified} verified
+        Checklist {card.checklist.received}/{card.checklist.total} received
+        {card.pass_themes.length > 0 && ` · passes: ${reasons(card.pass_themes)}`}
       </Text>
-      {card.pass_themes.length > 0 && (
-        <Text size="sm">
-          Passes this week:{" "}
-          {card.pass_themes
-            .map((t) => `${PASS_REASONS[t.reason] ?? t.reason} (${t.count})`)
-            .join(", ")}
-        </Text>
-      )}
-      <Text size="sm" mt="xs" fw={500}>
-        Most engaged buyers
-      </Text>
-      {card.engaged.length === 0 ? (
+      {card.engaged.length > 0 && (
         <Text size="sm" c="dimmed">
-          No one yet.
+          Most engaged: {card.engaged.map((e) => e.buyer.name).join(", ")}
         </Text>
-      ) : (
-        card.engaged.map((e) => (
-          <Text size="sm" key={e.buyer.id}>
-            {e.buyer.name}{" "}
-            <Text span size="xs" c="dimmed">
-              {engagedWhy(e)}
-            </Text>
-          </Text>
-        ))
       )}
-
-      <Text size="sm" mt="xs" fw={500}>
-        Next steps
-      </Text>
-      {card.steps.length === 0 ? (
-        <Text size="sm" c="dimmed">
-          None suggested.
-        </Text>
-      ) : (
-        <Stack gap={6}>
-          {card.steps.map((s) => (
-            <div key={s.id}>
-              <Text size="sm">
-                <Text span size="xs" c="dimmed">
-                  {RULES[s.rule_id]}:{" "}
-                </Text>
-                {s.wording}
-              </Text>
-              {steps && <StepActions step={steps.get(s.id)} />}
-            </div>
-          ))}
-        </Stack>
-      )}
-
-      <Pulse digest={digest} slug={card.deal.slug} />
+      <Anchor component={Link} to="/" size="sm" mt="xs">
+        {onToday === 0 ? "No open steps" : `${onToday} open ${plural(onToday, "step")} on Today`}
+      </Anchor>
+      {props.askPulse && <Pulse digest={props.digest} slug={card.deal.slug} />}
     </Card>
   );
 }
@@ -390,30 +390,32 @@ function Pulse({ digest, slug }: { digest: Digest; slug: string }) {
   const given = digest.pulses[slug];
 
   return (
-    <Stack gap={4} mt="md" pt="sm" style={{ borderTop: "1px solid var(--mantine-color-gray-3)" }}>
-      <Text size="sm">I know the next best step for this deal</Text>
+    <Box mt="sm" pt="xs" style={{ borderTop: "1px solid var(--mantine-color-gray-2)" }}>
       {digest.pulse_open ? (
         <Group gap={4}>
+          <Text size="xs" c="dimmed" mr={4}>
+            I know the next best step here
+          </Text>
           {[1, 2, 3, 4, 5].map((score) => (
             <Button
               key={score}
-              size="compact-sm"
-              w={36}
+              size="compact-xs"
+              w={28}
               variant={given === score ? "filled" : "default"}
               disabled={answer.isPending}
               aria-pressed={given === score}
+              title={score === 1 ? "No idea" : score === 5 ? "Certain" : undefined}
               onClick={() => answer.mutate(score)}
             >
               {score}
             </Button>
           ))}
-          <Text size="xs" c="dimmed" ml="xs">
-            1 = no idea, 5 = certain
-          </Text>
         </Group>
       ) : (
-        <Text size="sm" c="dimmed">
-          {given === undefined ? "Not answered that week." : `You answered ${given}.`}
+        <Text size="xs" c="dimmed">
+          {given === undefined
+            ? "Next best step: not answered that week."
+            : `Next best step: you answered ${given} of 5.`}
         </Text>
       )}
       {answer.isError && (
@@ -421,25 +423,33 @@ function Pulse({ digest, slug }: { digest: Digest; slug: string }) {
           {answer.error.message}
         </Text>
       )}
-    </Stack>
+    </Box>
   );
 }
 
-function urgencyWhy(card: Card_): string {
-  const { waiting, oldest_seller_days: days, stalled } = card.urgency;
-  const parts = [
-    waiting > 0 && `${waiting} waiting on you`,
-    days > 0 && `seller item ${days} days overdue`,
-    stalled && "gone quiet",
-  ].filter(Boolean);
-  return parts.length ? parts.join(", ") : "Nothing pressing";
+/** What a waiting buyer is waiting for, after their name. */
+function waitingText(w: DigestPayload["waiting"][number]): string {
+  if (w.waiting_for === "promise") return "is waiting on something you promised";
+  return w.topic ? `asked about ${w.topic}` : "asked for a call";
 }
 
-function engagedWhy(e: Card_["engaged"][number]): string {
+/** "valuation, owner dependence" */
+function reasons(themes: { reason: string }[]): string {
+  return themes.map((t) => PASS_REASONS[t.reason] ?? t.reason).join(", ");
+}
+
+/** Why the card is where it is: the urgency score, said in words. */
+function why(card: Card_): string {
+  const { waiting, oldest_seller_days: d, stalled } = card.urgency;
   const parts = [
-    e.contacts > 0 && `started contact ${e.contacts}×`,
-    e.questions > 0 && `${e.questions} ${e.questions === 1 ? "question" : "questions"}`,
-    e.calls > 0 && `${e.calls} ${e.calls === 1 ? "call" : "calls"}`,
+    waiting > 0 && `${waiting} ${plural(waiting, "buyer")} waiting`,
+    d > 0 && `seller item ${days(d)} overdue`,
+    stalled && "gone quiet",
   ].filter(Boolean);
-  return parts.join(", ");
+  return parts.length ? parts.join(" · ") : "Nothing pressing";
+}
+
+/** "buyer" or "buyers" */
+function plural(n: number, word: string): string {
+  return n === 1 ? word : `${word}s`;
 }

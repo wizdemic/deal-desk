@@ -1,10 +1,19 @@
-// The sim clock in the header: today's sim date and the "Advance to week N" button (F0.2).
+// The simulator's controls in the header (SPEC F0.1, F0.2), kept visibly apart from the
+// broker's work: a grey group labelled Demo, with the sim week, "Play week N", and who you're
+// acting as. Below 1200 px the date goes (the week is enough), so the header fits on one row
+// down to 1024 px. After the last scripted week it says the script has finished instead of
+// offering a week that holds nothing.
 
 import { Button, Group, Text } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type AdvanceResult, type Clock } from "./api";
-import { simDate } from "./format";
+import { BrokerSwitcher } from "./broker";
+import { simDay } from "./format";
+
+/** The seeded script's length (SPEC §9). The API doesn't expose it yet. */
+export const SIM_WEEKS = 8;
 
 /** The sim clock. Every caller shares one cached query, so only the first one fetches. */
 export function useClock() {
@@ -14,6 +23,7 @@ export function useClock() {
 export function ClockBar() {
   const queryClient = useQueryClient();
   const clock = useClock();
+  const roomy = useMediaQuery("(min-width: 1200px)");
   const advance = useMutation({
     mutationFn: (week: number) =>
       api<AdvanceResult>("/clock/advance", { method: "POST", body: { week } }),
@@ -22,37 +32,52 @@ export function ClockBar() {
   });
 
   if (!clock.data) return null;
-  const nextWeek = clock.data.current_week + 1; // "now" is the start of this week
-  const released = advance.data ? total(advance.data.released) : null;
+  const finished = clock.data.current_week >= SIM_WEEKS;
+  const next = clock.data.current_week + 1; // "now" is the start of this week
 
   return (
-    <Group gap="sm">
-      <Text size="sm">
-        {simDate(clock.data.sim_now)} · start of week {nextWeek}
+    <Group
+      gap="sm"
+      wrap="nowrap"
+      px="sm"
+      py={4}
+      style={{ background: "var(--mantine-color-gray-1)", borderRadius: 8 }}
+    >
+      <Text size="xs" c="dimmed" fw={600} tt="uppercase">
+        Demo
       </Text>
-      {/* No loading spinner: a week releases in well under 300 ms, so it would only flash. */}
-      <Button
-        size="xs"
-        disabled={advance.isPending}
-        onClick={() => advance.mutate(nextWeek)}
-        title={`Play out week ${nextWeek}: release everything scripted to happen in it`}
-      >
-        Advance to week {nextWeek}
-      </Button>
-      {released !== null && (
-        <Text size="xs" c="dimmed">
-          {released} updates arrived
-        </Text>
+      <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+        {finished
+          ? `Week ${SIM_WEEKS} of ${SIM_WEEKS} · script finished`
+          : `Week ${next} of ${SIM_WEEKS}`}
+        {roomy && (
+          <Text span size="sm" c="dimmed">
+            {" "}
+            · {simDay(clock.data.sim_now)}
+          </Text>
+        )}
+      </Text>
+      {!finished && (
+        // No loading spinner: a week releases in well under 300 ms, so it would only flash.
+        <Button
+          size="compact-sm"
+          variant="default"
+          disabled={advance.isPending}
+          onClick={() => advance.mutate(next)}
+          title={`Play out week ${next}: release everything scripted to happen in it`}
+        >
+          {roomy ? `Play week ${next}` : "Next week"}
+        </Button>
       )}
       {advance.isError && (
-        <Text size="xs" c="red">
-          {advance.error.message}
+        <Text size="xs" c="red" title={advance.error.message} style={{ whiteSpace: "nowrap" }}>
+          Couldn't advance
         </Text>
       )}
+      <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+        Acting as
+      </Text>
+      <BrokerSwitcher />
     </Group>
   );
-}
-
-function total(counts: Record<string, number>): number {
-  return Object.values(counts).reduce((sum, n) => sum + n, 0);
 }

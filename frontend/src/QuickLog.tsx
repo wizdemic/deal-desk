@@ -41,14 +41,13 @@ import { CHANNELS, LOG_TYPES, money, PASS_REASONS } from "./format";
 /** Types the broker usually starts (so "to buyer" by default); for the rest the buyer did. */
 const TWO_WAY: LogType[] = ["call", "message", "meeting"];
 const NEEDS_BOTH: LogType[] = ["nda_signed", "offer", "pass"];
-const NONE = { duration: 0 }; // opened from the keyboard: menus appear instantly
-
 export function QuickLog() {
   const [opened, setOpened] = useState(false);
   useHotkeys([["l", () => setOpened(true)]]); // ignored while typing in an input
   return (
     <>
-      <Button size="xs" variant="default" onClick={() => setOpened(true)}>
+      {/* The one filled button in the header: logging is the broker's main way in. */}
+      <Button size="xs" onClick={() => setOpened(true)} style={{ flexShrink: 0 }}>
         Log <Kbd ml={6} size="xs">L</Kbd>
       </Button>
       <Modal
@@ -56,7 +55,6 @@ export function QuickLog() {
         onClose={() => setOpened(false)}
         title="Log what happened"
         size="xl"
-        transitionProps={NONE}
       >
         {/* Mounted only while open, so every opening starts from a clean slate. */}
         {opened && <LogForm onSaved={() => setOpened(false)} />}
@@ -81,6 +79,7 @@ function LogForm({ onSaved }: { onSaved: () => void }) {
   const [channel, setChannel] = useState<Channel | null>(null); // null: the type's default
   const [campaign, setCampaign] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [tried, setTried] = useState(false); // a save was tried: now say what's missing loudly
 
   const deals = useQuery({
     queryKey: ["deals", broker.id, "firm"], // the Deals page's key: they share the list
@@ -116,6 +115,7 @@ function LogForm({ onSaved }: { onSaved: () => void }) {
     },
   });
   const trySave = () => {
+    setTried(true);
     if (missing === null && !save.isPending) save.mutate();
   };
 
@@ -140,7 +140,6 @@ function LogForm({ onSaved }: { onSaved: () => void }) {
             setCampaign(null); // campaigns belong to one deal
           }}
           nothingFoundMessage="No deal by that name"
-          comboboxProps={{ transitionProps: NONE }}
         />
       </SimpleGrid>
 
@@ -199,7 +198,6 @@ function LogForm({ onSaved }: { onSaved: () => void }) {
           data={Object.entries(PASS_REASONS).map(([value, label]) => ({ value, label }))}
           value={reason}
           onChange={setReason}
-          comboboxProps={{ transitionProps: NONE }}
           w={260}
         />
       )}
@@ -232,7 +230,6 @@ function LogForm({ onSaved }: { onSaved: () => void }) {
             data={Object.entries(CHANNELS).map(([value, label]) => ({ value, label }))}
             value={channel}
             onChange={(value) => setChannel(value as Channel | null)}
-            comboboxProps={{ transitionProps: NONE }}
           />
           <Select
             label="Came from campaign"
@@ -243,7 +240,6 @@ function LogForm({ onSaved }: { onSaved: () => void }) {
             value={campaign}
             onChange={setCampaign}
             nothingFoundMessage="This deal has no campaigns"
-            comboboxProps={{ transitionProps: NONE }}
           />
         </SimpleGrid>
       ) : (
@@ -254,11 +250,17 @@ function LogForm({ onSaved }: { onSaved: () => void }) {
 
       {save.isError && <Alert color="red">{save.error.message}</Alert>}
       <Group justify="space-between">
-        <Text size="xs" c={missing ? "orange" : "dimmed"}>
+        {/* Grey while filling in, orange once a save was tried: no scolding before typing. */}
+        <Text size="xs" c={missing && tried ? "orange.8" : "dimmed"}>
           {missing ?? `Logged as ${broker.name}, at the current sim time`}
         </Text>
         {/* No loading spinner: saving takes milliseconds, so it would only flash. */}
-        <Button disabled={missing !== null || save.isPending} onClick={trySave}>
+        {/* Clickable even when incomplete: a click is how the broker asks "why can't I?" */}
+        <Button
+          variant={missing === null ? "filled" : "light"}
+          disabled={save.isPending}
+          onClick={trySave}
+        >
           Save <Kbd ml={6} size="xs">Enter</Kbd>
         </Button>
       </Group>
@@ -335,7 +337,7 @@ function BuyerPicker(props: { value: BuyerChoice; onChange: (value: BuyerChoice)
   };
 
   return (
-    <Combobox store={combobox} onOptionSubmit={pick} transitionProps={NONE}>
+    <Combobox store={combobox} onOptionSubmit={pick}>
       <Combobox.Target>
         <InputBase
           label="Buyer"

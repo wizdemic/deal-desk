@@ -9,8 +9,6 @@ import type {
   DismissReason,
   FunnelMetric,
   LogType,
-  RuleId,
-  StepStatus,
 } from "./api";
 
 const SIM_DATE = new Intl.DateTimeFormat("en-GB", {
@@ -198,26 +196,6 @@ export const CHECKLIST_STATUSES: Record<ChecklistStatus, { label: string; color:
 // --- next steps (F2) ---
 
 /** What each rule is about, in a few words: a step's label next to its wording. */
-export const RULES: Record<RuleId, string> = {
-  R1: "Buyer waiting",
-  R2: "Check in",
-  R3: "Chase seller",
-  R4: "Proof of funds",
-  R5: "Seller talk",
-  R6: "Re-route buyers",
-  R7: "Gone quiet",
-  R8: "Hold off",
-};
-
-export const STEP_STATUSES: Record<StepStatus, { label: string; color: string }> = {
-  proposed: { label: "Suggested", color: "blue" },
-  accepted: { label: "On it", color: "violet" },
-  done: { label: "Done", color: "green" },
-  dismissed: { label: "Dismissed", color: "gray" },
-  snoozed: { label: "Snoozed", color: "yellow" },
-  resolved: { label: "Resolved itself", color: "teal" },
-};
-
 export const DISMISS_REASONS: Record<DismissReason, string> = {
   not_relevant: "Not relevant",
   already_done: "Already done",
@@ -231,3 +209,19 @@ export function simDatePlus(iso: string, days: number): string {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
+
+/** Figures that line up in columns and never break across lines. */
+export const FIGURE = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" } as const;
+
+/** Whole days from `earlier` to `now` (both ISO times, e.g. an event and the sim clock). */
+export function daysBetween(earlier: string, now: string): number {
+  return Math.max(0, Math.floor((Date.parse(now) - Date.parse(earlier)) / 86_400_000));
+}
+
+/** "1 day", "55 days" */
+export function days(n: number): string {
+  return `${n} ${n === 1 ? "day" : "days"}`;
+}
+
+/** Waiting or quiet for longer than this many days is shown in orange: worth a look. */
+export const STALE_DAYS = 14;

@@ -1,33 +1,55 @@
-// Today, the home page (SPEC F2): what needs the broker now, without reading the round-up.
+// Today, the home page (SPEC F2): the broker's work list. Every open step, not only buyers
+// waiting, grouped by the kind of work: buyers waiting, seller chases, other suggestions.
+// In each group, steps the broker took on come first, then the longest wait.
 //
-// "Do now" is two lists, both live (they re-sync every time they're fetched):
-// - buyers waiting on you: R1 steps, suggested or taken on, longest wait first;
-// - what you said you'd do: every other step you accepted, oldest first. There are no due
-//   dates in slice 1, so every accepted step counts as due.
-// Other suggestions stay in the round-up; Today only links to them. The review-queue count
-// in SPEC arrives with file imports (slice 2). The quick-log bar is in the header on every page.
+// The list is live: fetching it re-syncs the steps with the latest data. Snoozed steps stay
+// out until their date. "Nothing needs you" is a real state, said plainly. The review-queue
+// count in SPEC arrives with imports (slice 2). Log is in the header on every page.
 
-import { Anchor, Group, Stack, Text, Title } from "@mantine/core";
-import type { CSSProperties, ReactNode } from "react";
+import { Anchor, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 
-import type { Step } from "./api";
+import type { RuleId, Step } from "./api";
 import { useClock } from "./ClockBar";
-import { count, simDate } from "./format";
-import { Draft, StepActions, useMyStepList } from "./Steps";
+import { FIGURE } from "./format";
+import { StepRow, waitedDays } from "./StepRow";
+import { useMyStepList } from "./Steps";
 
-const FIGURE: CSSProperties = { fontVariantNumeric: "tabular-nums" };
+const GROUPS: { title: string; rules: RuleId[]; empty: string; one: string; many: string }[] = [
+  {
+    title: "Buyers waiting on you",
+    rules: ["R1"],
+    empty: "No buyer is waiting on a reply.",
+    one: "buyer waiting",
+    many: "buyers waiting",
+  },
+  {
+    title: "Chase the seller",
+    rules: ["R3", "R5"],
+    empty: "Nothing overdue from sellers.",
+    one: "seller chase",
+    many: "seller chases",
+  },
+  {
+    title: "Other suggestions",
+    rules: ["R2", "R4", "R6", "R7", "R8"],
+    empty: "", // an empty group is left out
+    one: "other suggestion",
+    many: "other suggestions",
+  },
+];
 
 export function TodayPage() {
   const clock = useClock();
   const steps = useMyStepList();
+  const now = clock.data?.sim_now;
 
   const header = (
     <div>
       <Title order={2}>Today</Title>
       {clock.data && (
         <Text size="sm" c="dimmed">
-          {simDate(clock.data.sim_now)}, start of week {clock.data.current_week + 1}
+          Start of week {clock.data.current_week + 1}
         </Text>
       )}
     </div>
@@ -40,90 +62,52 @@ export function TodayPage() {
       </Stack>
     );
   }
-  if (!steps.data) return header; // no spinner: it answers in milliseconds
+  if (!steps.data || !now) return header; // no spinner: it answers in milliseconds
 
   const open = steps.data.filter((s) => s.status === "proposed" || s.status === "accepted");
-  const waiting = open
-    .filter((s) => s.rule_id === "R1")
-    .sort((a, b) => byTime(a.since, b.since) || a.id - b.id);
-  const promised = open
-    .filter((s) => s.rule_id !== "R1" && s.status === "accepted")
-    .sort((a, b) => byTime(a.status_changed_at, b.status_changed_at) || a.id - b.id);
-  const others = open.filter((s) => s.rule_id !== "R1" && s.status === "proposed").length;
+  const order = (a: Step, b: Step) =>
+    Number(b.status === "accepted") - Number(a.status === "accepted") ||
+    (waitedDays(b, now) ?? 0) - (waitedDays(a, now) ?? 0) ||
+    a.id - b.id;
+  const groups = GROUPS.map((g) => ({
+    ...g,
+    steps: open.filter((s) => g.rules.includes(s.rule_id)).sort(order),
+  }));
+  const summary = groups
+    .filter((g) => g.steps.length > 0)
+    .map((g) => `${g.steps.length} ${g.steps.length === 1 ? g.one : g.many}`)
+    .join(" · ");
 
   return (
-    <Stack gap="xl" maw={800}>
-      {header}
-
-      <List
-        title="Buyers waiting on you"
-        steps={waiting}
-        empty="No buyer is waiting on a reply."
-      />
-      <List
-        title="What you said you'd do"
-        steps={promised}
-        empty="Nothing taken on. Accept a suggestion in the round-up and it shows here."
-      />
-
-      <Group gap="lg">
-        <Anchor component={Link} to="/digest">
-          This week's round-up
-          {others > 0 && (
-            <Text span c="dimmed" style={FIGURE}>
-              {" "}
-              ({count(others)} more {others === 1 ? "suggestion" : "suggestions"})
-            </Text>
-          )}
-        </Anchor>
-        <Anchor component={Link} to="/deals">
-          Deals
-        </Anchor>
-        <Anchor component={Link} to="/campaigns">
-          Campaigns
-        </Anchor>
-      </Group>
+    <Stack gap="xl" maw={960}>
+      <div>
+        {header}
+        <Text size="sm" mt={4} style={FIGURE}>
+          {summary || "Nothing needs you right now."}
+        </Text>
+      </div>
+      {groups
+        .filter((g) => g.steps.length > 0 || g.empty)
+        .map((g) => (
+          <section key={g.title}>
+            <Title order={4} mb={4}>
+              {g.title}{" "}
+              <Text span c="dimmed" fw={400} style={FIGURE}>
+                {g.steps.length}
+              </Text>
+            </Title>
+            {g.steps.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                {g.empty}
+              </Text>
+            ) : (
+              g.steps.map((step) => <StepRow key={step.id} step={step} now={now} />)
+            )}
+          </section>
+        ))}
+      <Anchor component={Link} to="/digest" size="sm">
+        How the week went: the round-up
+      </Anchor>
     </Stack>
   );
-}
-
-function List(props: { title: string; steps: Step[]; empty: ReactNode }) {
-  return (
-    <section>
-      <Title order={3} mb="sm">
-        {props.title}{" "}
-        <Text span c="dimmed" fw={400} style={FIGURE}>
-          {count(props.steps.length)}
-        </Text>
-      </Title>
-      {props.steps.length === 0 ? (
-        <Text size="sm" c="dimmed">
-          {props.empty}
-        </Text>
-      ) : (
-        <Stack gap="md">
-          {props.steps.map((step) => (
-            <Stack key={step.id} gap={4}>
-              <Text size="sm">
-                {step.wording}{" "}
-                <Anchor component={Link} to={`/deals/${step.deal.slug}`} size="sm" c="dimmed">
-                  · {step.deal.name}
-                </Anchor>
-              </Text>
-              <StepActions step={step} />
-              {step.draft && <Draft suggested={step.draft} step={step} />}
-            </Stack>
-          ))}
-        </Stack>
-      )}
-    </section>
-  );
-}
-
-/** Oldest first; a missing time sorts last. */
-function byTime(a: string | null, b: string | null): number {
-  if (a === b) return 0;
-  if (a === null) return 1;
-  if (b === null) return -1;
-  return a < b ? -1 : 1; // ISO times in one zone compare as strings
 }

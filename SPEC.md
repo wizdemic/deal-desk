@@ -43,7 +43,7 @@ The existing internal tool, "Advisor AI", automated the wrong things:
 
 | # | PRD goal | Metric | How it's captured | Target |
 |---|---|---|---|---|
-| S1 | Broker confidence in the next best step | Mean per-deal weekly pulse (1–5): "I know the next best step for this deal" | In-app pulse on each deal card in the weekly digest | Beats the baseline recorded at simulation start (old-workflow recollection); upward trend over 6–8 simulated weeks |
+| S1 | Broker confidence in the next best step | Mean per-deal weekly pulse (1–5): "I know the next best step for this deal" | In-app pulse on the 5 most urgent deal cards in each weekly digest, compared with the baseline for the same deals | Beats the baseline recorded at simulation start (old-workflow recollection); upward trend over 6–8 simulated weeks |
 | S2 | Less switching between platforms, more prospecting | (a) Task time on 4 scripted benchmark tasks, old workflow vs Dealdesk; (b) prospecting touches logged per simulated week; (c) median time to log one off-platform touch | Manual timing sheet (`/docs/benchmarks.md`) plus counts from the event log | ≥40% lower median task time; touches/week does not fall; logging a touch takes ≤10 s |
 | Guardrail | No return to spam | Outbound touches per buyer per week, firm-wide | Calculated from the event log | No buyer gets >2 firm touches/week without a warning shown |
 | Quality | Next steps are useful | Accept rate of suggested next steps; dismissal reasons | NextStep status log | ≥50% accepted; dismissal reasons inform rule tuning |
@@ -304,15 +304,17 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
 - All text in the digest comes from **templates** (e.g. "{{buyer}} asked about {{topic}} {{hours}}h ago and hasn't had a reply"). There is no generated prose.
 
 #### Layout (top to bottom)
-1. **Buyers waiting on you.** Unanswered buyer-initiated messages and requests, plus open broker commitments, across all deals. Sorted by wait time and buyer tier. Each one has a template draft reply showing the original question.
-2. **Seller-side blockers.** Overdue checklist items (F0.8) and blockers logged by hand, each with its age and a template chase message.
-3. **Per-deal cards** sorted by urgency score (rule-based: waiting buyers × tier weight + blocker age + stall). Each card shows:
+The round-up is a **review, not a to-do list**: each thing appears once, as one line, with no step buttons. Drafts and actions are on Today; a line whose step has been dealt with since is greyed ("handled since").
+
+1. **Buyers waiting on you.** Unanswered buyer-initiated messages and requests, plus open broker commitments, across all deals. Sorted by wait time and buyer tier. The draft reply is on Today.
+2. **Seller items overdue.** One line per overdue checklist item (F0.8) or blocker logged by hand, with its age and the buyers waiting on it. The chase draft is on Today.
+3. **Per-deal cards** sorted by urgency score (rule-based: waiting buyers × tier weight + blocker age + stall). The card says why it's high in words ("2 buyers waiting · seller item 12 days overdue"), not the score. Each card shows:
    - Week delta: new NDAs, buyer-initiated contacts, calls, offers, passes (vs last week)
    - Checklist progress (e.g. 6/9 received, 4 verified)
    - Top 3 buyers by tier, with the reason for each
    - Pass-reason themes this week
-   - Suggested next steps (≤3)
-   - **Confidence pulse (1–5)**: "I know the next best step for this deal"
+   - How many of its steps are open on Today, linking there
+   - **Confidence pulse (1–5)**: "I know the next best step for this deal", on the 5 most urgent cards only. Asked on every card (about 20 a week), it gets clicked through rather than answered
 4. **Lower priority:** stalled deals, recurring objections, re-route opportunities.
 
 #### Next-step rules (versioned, `rules/v1.py`)
@@ -341,9 +343,10 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
   diligence questions asked, call held) instead of "top 3 buyers by tier".
 
 #### Today view (home)
-- "Do now" queue: R1 items + call follow-ups (R9) + accepted steps due today + review-queue count.
-- Log button (and `L`) always in the header.
-- Links to: this week's digest, Deals, Buyers, Campaigns.
+- **The work list:** every open step, suggested or taken on, in three groups: buyers waiting (R1; call follow-ups, R9, in slice 2), chase the seller (R3, R5), other suggestions. Taken-on steps first, then the longest wait. Snoozed steps stay out until their date.
+- One compact row per step: who and what, the deal, days waited (orange after 14), and one main action: **Reply** or **Write to seller** opens the draft under the row (a `[placeholder]` is selected, and Copy warns while one is left); otherwise **I'll do it**. Then **Done**, and a "⋯" menu for snooze and dismiss.
+- A summary line counts each group; with nothing open it says "Nothing needs you right now."
+- The review-queue count joins in slice 2. Log button (and `L`) always in the header.
 
 ### F3. Buyer qualification
 

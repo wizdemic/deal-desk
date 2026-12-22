@@ -1,10 +1,12 @@
 // The seller side of a deal page: the due-diligence checklist and blockers (SPEC F0.8, step 6a).
 // Overdue requests and blockers open more than 5 days are what rule R3 will chase (step 6b).
 // A requested item or a blocker can name the buyers waiting on it; the round-up shows them.
+// On a closed or withdrawn deal (`closed`) both are read-only: there's nothing left to chase.
 
 import {
   Anchor,
   Badge,
+  Box,
   Button,
   Group,
   Menu,
@@ -15,7 +17,6 @@ import {
   Text,
   TextInput,
   Title,
-  UnstyledButton,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -30,9 +31,7 @@ import {
   type Deal,
 } from "./api";
 import { useBroker } from "./broker";
-import { BLOCKER_KINDS, CHECKLIST_STATUSES, simDay } from "./format";
-
-const DAY = 24 * 3600 * 1000;
+import { BLOCKER_KINDS, CHECKLIST_STATUSES, days, daysBetween, FIGURE, simDay } from "./format";
 
 /** Re-fetch the deal page after a change here. */
 function useRefreshDeal(slug: string) {
@@ -42,18 +41,23 @@ function useRefreshDeal(slug: string) {
 
 // --- checklist ----------------------------------------------------------------------------------
 
-export function Checklist(props: { slug: string; checklist: Deal["checklist"]; now?: string }) {
-  const { slug, checklist, now } = props;
+export function Checklist(props: {
+  slug: string;
+  checklist: Deal["checklist"];
+  now?: string;
+  closed?: boolean;
+}) {
+  const { slug, checklist, now, closed = false } = props;
   return (
     <>
       <Title order={4}>Checklist</Title>
-      <Text size="sm" c="dimmed" mb="sm">
-        {checklist.received}/{checklist.total} received, {checklist.verified} verified
+      <Text size="xs" c="dimmed" mb="xs" style={FIGURE}>
+        {checklist.received} of {checklist.total} received · {checklist.verified} verified
       </Text>
       <Stack gap={6}>
         {checklist.items.map((item) => (
           <Group key={item.key} justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
-            <div>
+            <Box style={{ minWidth: 0 }}>
               <Text size="sm">{item.label}</Text>
               {item.status === "requested" && (
                 <Group gap={6}>
@@ -62,11 +66,17 @@ export function Checklist(props: { slug: string; checklist: Deal["checklist"]; n
                       for {names(item.wanted_by)}
                     </Text>
                   )}
-                  <AddBuyers slug={slug} item={item} />
+                  {!closed && <AddBuyers slug={slug} item={item} />}
                 </Group>
               )}
-            </div>
-            <StatusMenu slug={slug} item={item} now={now} />
+            </Box>
+            {closed ? (
+              <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+                {CHECKLIST_STATUSES[item.status].label}
+              </Text>
+            ) : (
+              <StatusMenu slug={slug} item={item} now={now} />
+            )}
           </Group>
         ))}
       </Stack>
@@ -99,7 +109,6 @@ function AddBuyers({ slug, item }: { slug: string; item: ChecklistItem }) {
       opened={opened}
       onChange={setOpened}
       position="bottom-start"
-      transitionProps={{ duration: 0 }}
       trapFocus
       withinPortal
     >
@@ -161,7 +170,7 @@ function BuyerPicker(props: {
       searchable
       hidePickedOptions
       nothingFoundMessage="No buyer by that name"
-      comboboxProps={{ withinPortal: !props.inPopover, transitionProps: { duration: 0 } }}
+      comboboxProps={{ withinPortal: !props.inPopover }}
       error={buyers.isError ? buyers.error.message : undefined}
     />
   );
@@ -171,7 +180,10 @@ function names(people: { name: string }[]): string {
   return people.map((p) => p.name).join(", ");
 }
 
-/** The item's status badge; clicking it offers every status (back too, to fix mistakes). */
+/**
+ * The item's status as a small button with a chevron, so it looks clickable: quiet grey while
+ * nothing's asked, coloured after. It offers every status (back too, to fix mistakes).
+ */
 function StatusMenu({ slug, item, now }: { slug: string; item: ChecklistItem; now?: string }) {
   const refresh = useRefreshDeal(slug);
   const change = useMutation({
@@ -184,19 +196,23 @@ function StatusMenu({ slug, item, now }: { slug: string; item: ChecklistItem; no
   });
   const current = CHECKLIST_STATUSES[item.status];
   const since = item.verified_at ?? item.received_at ?? item.requested_at;
+  const quiet = item.status === "not_requested";
 
   return (
-    <Menu position="bottom-end" transitionProps={{ duration: 0 }} withinPortal>
+    <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <UnstyledButton
+        <Button
+          size="compact-xs"
+          variant={quiet ? "default" : "light"}
+          color={quiet ? "gray" : current.color}
+          rightSection="▾"
           disabled={change.isPending}
           aria-label={`${item.label}: ${current.label}. Change status`}
           title={since ? `since ${simDay(since, now)}` : undefined}
+          style={{ flexShrink: 0 }}
         >
-          <Badge color={current.color} variant="light" style={{ cursor: "pointer" }}>
-            {current.label} ▾
-          </Badge>
-        </UnstyledButton>
+          {current.label}
+        </Button>
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>Mark as</Menu.Label>
@@ -221,8 +237,13 @@ function StatusMenu({ slug, item, now }: { slug: string; item: ChecklistItem; no
 
 // --- blockers -----------------------------------------------------------------------------------
 
-export function Blockers(props: { slug: string; blockers: Blocker[]; now?: string }) {
-  const { slug, blockers, now } = props;
+export function Blockers(props: {
+  slug: string;
+  blockers: Blocker[];
+  now?: string;
+  closed?: boolean;
+}) {
+  const { slug, blockers, now, closed = false } = props;
   const [adding, setAdding] = useState(false);
   const [showResolved, setShowResolved] = useState(false);
   const open = blockers.filter((b) => b.resolved_at === null);
@@ -232,7 +253,7 @@ export function Blockers(props: { slug: string; blockers: Blocker[]; now?: strin
     <>
       <Group justify="space-between" mb="sm">
         <Title order={4}>Seller blockers</Title>
-        {!adding && (
+        {!adding && !closed && (
           <Button size="compact-xs" variant="light" onClick={() => setAdding(true)}>
             Log blocker
           </Button>
@@ -246,7 +267,7 @@ export function Blockers(props: { slug: string; blockers: Blocker[]; now?: strin
       )}
       <Stack gap="xs">
         {open.map((b) => (
-          <OpenBlocker key={b.id} slug={slug} blocker={b} now={now} />
+          <OpenBlocker key={b.id} slug={slug} blocker={b} now={now} closed={closed} />
         ))}
       </Stack>
       {resolved.length > 0 && (
@@ -272,14 +293,15 @@ export function Blockers(props: { slug: string; blockers: Blocker[]; now?: strin
   );
 }
 
-function OpenBlocker({ slug, blocker, now }: { slug: string; blocker: Blocker; now?: string }) {
+function OpenBlocker(props: { slug: string; blocker: Blocker; now?: string; closed: boolean }) {
+  const { slug, blocker, now, closed } = props;
   const refresh = useRefreshDeal(slug);
   const resolve = useMutation({
     mutationFn: () => api<Blocker>(`/blockers/${blocker.id}/resolve`, { method: "PUT" }),
     onSuccess: refresh,
   });
   // Whole sim days since it was opened; only known once the clock has loaded.
-  const days = now ? Math.floor((Date.parse(now) - Date.parse(blocker.opened_at)) / DAY) : null;
+  const open = now ? daysBetween(blocker.opened_at, now) : null;
 
   return (
     <Group justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
@@ -288,9 +310,9 @@ function OpenBlocker({ slug, blocker, now }: { slug: string; blocker: Blocker; n
           <Badge size="xs" color="orange" variant="light">
             {BLOCKER_KINDS[blocker.kind]}
           </Badge>
-          {days !== null && (
-            <Text size="xs" c={days > 5 ? "red" : "dimmed"}>
-              open {days === 1 ? "1 day" : `${days} days`}
+          {open !== null && (
+            <Text size="xs" c={open > 5 ? "red" : "dimmed"} style={FIGURE}>
+              open {days(open)}
             </Text>
           )}
         </Group>
@@ -309,14 +331,16 @@ function OpenBlocker({ slug, blocker, now }: { slug: string; blocker: Blocker; n
           </Text>
         )}
       </div>
-      <Button
-        size="compact-xs"
-        variant="subtle"
-        disabled={resolve.isPending}
-        onClick={() => resolve.mutate()}
-      >
-        Resolve
-      </Button>
+      {!closed && (
+        <Button
+          size="compact-xs"
+          variant="subtle"
+          disabled={resolve.isPending}
+          onClick={() => resolve.mutate()}
+        >
+          Resolve
+        </Button>
+      )}
     </Group>
   );
 }
