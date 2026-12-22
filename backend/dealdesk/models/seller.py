@@ -17,6 +17,16 @@ class ChecklistStatus(StrEnum):
     RECEIVED = "received"
     VERIFIED = "verified"
 
+    @property
+    def rank(self) -> int:
+        """Position in the item's life: a higher rank is further along."""
+        return list(ChecklistStatus).index(self)
+
+    @property
+    def date_field(self) -> str | None:
+        """The ChecklistItem column that records when the item reached this status."""
+        return None if self is ChecklistStatus.NOT_REQUESTED else f"{self.value}_at"
+
 
 class BlockerKind(StrEnum):
     FINANCIALS = "financials"

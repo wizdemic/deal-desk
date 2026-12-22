@@ -20,8 +20,8 @@ import { Link, useParams } from "react-router";
 import { ApiError, api, type Deal, type DealEvent } from "./api";
 import { useClock } from "./ClockBar";
 import { StageBadge } from "./DealsPage";
+import { Blockers, Checklist } from "./SellerSide";
 import {
-  CHECKLIST_STATUSES,
   EVENT_TYPES,
   MODELS,
   PASS_REASONS,
@@ -83,7 +83,10 @@ function DealDetail({ deal }: { deal: Deal }) {
         <Grid.Col span={{ base: 12, lg: 4 }}>
           <Stack>
             <Card withBorder>
-              <Checklist checklist={deal.checklist} now={now} />
+              <Checklist slug={deal.slug} checklist={deal.checklist} now={now} />
+            </Card>
+            <Card withBorder>
+              <Blockers slug={deal.slug} blockers={deal.blockers} now={now} />
             </Card>
             <Card withBorder>
               <ListingCopies copies={deal.listing_copies} />
@@ -206,35 +209,6 @@ const DIRECTIONS = { inbound: "from buyer", outbound: "to buyer" };
 function via(event: DealEvent): string {
   const who = event.direction === null ? null : DIRECTIONS[event.direction];
   return [who, event.channel].filter(Boolean).join(" · ");
-}
-
-function Checklist({ checklist, now }: { checklist: Deal["checklist"]; now?: string }) {
-  return (
-    <>
-      <Title order={4}>Checklist</Title>
-      <Text size="sm" c="dimmed" mb="sm">
-        {checklist.received}/{checklist.total} received, {checklist.verified} verified
-      </Text>
-      <Stack gap={6}>
-        {checklist.items.map((item) => {
-          const status = CHECKLIST_STATUSES[item.status];
-          const since = item.verified_at ?? item.received_at ?? item.requested_at;
-          return (
-            <Group key={item.key} justify="space-between" wrap="nowrap" gap="xs">
-              <Text size="sm">{item.label}</Text>
-              <Badge
-                color={status.color}
-                variant="light"
-                title={since ? `since ${simDay(since, now)}` : undefined}
-              >
-                {status.label}
-              </Badge>
-            </Group>
-          );
-        })}
-      </Stack>
-    </>
-  );
 }
 
 function ListingCopies({ copies }: { copies: Deal["listing_copies"] }) {

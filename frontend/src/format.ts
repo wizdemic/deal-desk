@@ -1,6 +1,6 @@
 // How values are shown: money, sim dates, and labels for stages and business models.
 
-import type { CampaignType, Conclusion, FunnelMetric } from "./api";
+import type { BlockerKind, CampaignType, ChecklistStatus, Conclusion, FunnelMetric } from "./api";
 
 const SIM_DATE = new Intl.DateTimeFormat("en-GB", {
   weekday: "short",
@@ -148,7 +148,15 @@ export const PASS_REASONS: Record<string, string> = {
   other: "other",
 };
 
-export const CHECKLIST_STATUSES: Record<string, { label: string; color: string }> = {
+export const BLOCKER_KINDS: Record<BlockerKind, string> = {
+  financials: "Financials",
+  documents: "Documents",
+  access: "Access",
+  seller_responsiveness: "Seller unresponsive",
+  other: "Other",
+};
+
+export const CHECKLIST_STATUSES: Record<ChecklistStatus, { label: string; color: string }> = {
   not_requested: { label: "Not requested", color: "gray" },
   requested: { label: "Requested", color: "orange" },
   received: { label: "Received", color: "blue" },

@@ -26,10 +26,12 @@ export type DealRow = {
   last_activity_at: string | null; // when the latest event on the deal happened
 };
 
+export type ChecklistStatus = "not_requested" | "requested" | "received" | "verified";
+
 export type ChecklistItem = {
   key: string;
   label: string;
-  status: "not_requested" | "requested" | "received" | "verified";
+  status: ChecklistStatus;
   requested_at: string | null;
   received_at: string | null;
   verified_at: string | null;
@@ -41,6 +43,17 @@ export type ListingCopy = {
   hypothesis: string;
   started_at: string;
   ended_at: string | null; // null while it's the live version
+};
+
+export type BlockerKind = "financials" | "documents" | "access" | "seller_responsiveness" | "other";
+
+export type Blocker = {
+  id: number;
+  kind: BlockerKind;
+  description: string;
+  opened_at: string;
+  resolved_at: string | null; // null while open
+  logged_by: Person;
 };
 
 export type StageChange = { from_stage: string | null; to_stage: string; at: string; by: Person };
@@ -72,6 +85,7 @@ export type Deal = {
   ttm_profit: number | null;
   owner: Person;
   checklist: { total: number; received: number; verified: number; items: ChecklistItem[] };
+  blockers: Blocker[]; // open ones first (oldest first), then resolved (newest first)
   listing_copies: ListingCopy[];
   stage_history: StageChange[];
   recent_events: DealEvent[];

@@ -201,6 +201,43 @@ def test_checklist_update_sets_status_and_its_date(db: Session) -> None:
     assert item.requested_at == MON_WEEK_1
 
 
+def test_checklist_update_never_moves_an_item_backwards(db: Session) -> None:
+    """A broker marked the P&L verified by hand; the script's later "received" is ignored."""
+    broker, deal = add_world(db)
+    db.add(
+        ChecklistItem(
+            deal_id=deal.id,
+            key="pnl_24m",
+            label="P&L (24 months)",
+            status=ChecklistStatus.VERIFIED,
+            verified_at=SIM_START,
+        )
+    )
+    schedule(
+        db,
+        MON_WEEK_1,
+        TimelineKind.CHECKLIST_UPDATE,
+        deal_id=deal.id,
+        key="pnl_24m",
+        status="received",
+    )
+
+    advance_week(db, 1)
+
+    item = db.scalars(select(ChecklistItem)).one()
+    assert (item.status, item.verified_at, item.received_at) == (
+        ChecklistStatus.VERIFIED,
+        SIM_START,
+        None,
+    )
+
+
+def test_checklist_statuses_rank_in_life_order() -> None:
+    assert [s.rank for s in ChecklistStatus] == [0, 1, 2, 3]
+    assert ChecklistStatus.NOT_REQUESTED.date_field is None
+    assert ChecklistStatus.RECEIVED.date_field == "received_at"
+
+
 def test_item_referring_to_something_missing_is_an_error(db: Session) -> None:
     broker, deal = add_world(db)
     schedule(

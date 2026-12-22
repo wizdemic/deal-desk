@@ -45,18 +45,27 @@ class AdvanceResult:
 def advance_week(session: Session, week: int) -> AdvanceResult:
     """Advance the clock to `week`, then apply every scripted item due before the new 'now'."""
     clock = advance_to(session, week)
-    result = AdvanceResult(clock=clock)
+    return AdvanceResult(clock=clock, released=release_due(session, clock.sim_now))
+
+
+def release_due(session: Session, until: datetime) -> Counter[str]:
+    """Apply every unreleased item due before `until`, oldest first; count them by kind.
+
+    `until` is the sim time now: the clock's new time after an advance, or the start of
+    week 1 when the seed loads its history.
+    """
+    released: Counter[str] = Counter()
     due = session.scalars(
         select(SimTimelineItem)
-        .where(SimTimelineItem.released_at.is_(None), SimTimelineItem.release_at < clock.sim_now)
+        .where(SimTimelineItem.released_at.is_(None), SimTimelineItem.release_at < until)
         .order_by(SimTimelineItem.release_at, SimTimelineItem.id)
     ).all()
     for item in due:
         _APPLY[item.kind](session, item)
-        item.released_at = clock.sim_now
-        result.released[item.kind.value] += 1
+        item.released_at = until
+        released[item.kind.value] += 1
     session.flush()
-    return result
+    return released
 
 
 # --- one function per kind of scripted change ------------------------------------------------
@@ -136,17 +145,10 @@ def _apply_campaign_end(session: Session, item: SimTimelineItem) -> None:
     campaign.ended_at = item.release_at
 
 
-_STATUS_DATE = {
-    ChecklistStatus.REQUESTED: "requested_at",
-    ChecklistStatus.RECEIVED: "received_at",
-    ChecklistStatus.VERIFIED: "verified_at",
-}
-
-
 def _apply_checklist_update(session: Session, item: SimTimelineItem) -> None:
     p = item.payload_json
     status = ChecklistStatus(p["status"])
-    if status not in _STATUS_DATE:
+    if status.date_field is None:
         raise TimelineError(f"Timeline item {item.id}: can't move a checklist item to {status}.")
     checklist_item = _exactly_one(
         session,
@@ -155,8 +157,12 @@ def _apply_checklist_update(session: Session, item: SimTimelineItem) -> None:
         ),
         f"checklist item {p['key']!r} on deal {p['deal_id']}",
     )
+    # The script only moves items forward. A broker may have moved this one further by hand
+    # already (6a); their status and dates stand.
+    if status.rank <= checklist_item.status.rank:
+        return
     checklist_item.status = status
-    setattr(checklist_item, _STATUS_DATE[status], item.release_at)
+    setattr(checklist_item, status.date_field, item.release_at)
 
 
 def _apply_stage_change(session: Session, item: SimTimelineItem) -> None:
