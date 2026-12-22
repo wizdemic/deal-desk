@@ -13,13 +13,22 @@ them.
 from collections.abc import Callable
 
 from dealdesk.extract.items import DealContext, InputMessage, ProposedItem, quote_check
-
-VERSION = "rules.v1"
+from dealdesk.extract.rules.acquisitions import past_acquisitions
+from dealdesk.extract.rules.common import VERSION
+from dealdesk.extract.rules.money import funds, offers
+from dealdesk.extract.rules.passes import passes
+from dealdesk.extract.rules.questions import diligence_questions
 
 # A detector: one message (and what's known about the deal) in, its proposals out.
 Detector = Callable[[InputMessage, DealContext], list[ProposedItem]]
 
-DETECTORS: tuple[Detector, ...] = ()  # added in step 2b
+DETECTORS: tuple[Detector, ...] = (
+    diligence_questions,
+    offers,
+    passes,
+    funds,
+    past_acquisitions,
+)
 
 
 class RuleExtractor:

@@ -40,6 +40,10 @@ def test_phrases_match_whole_words_only():
     assert find_phrases("He'll loiter", ("loi",)) == []
 
 
+def test_phrases_match_curly_apostrophes():
+    assert [f.text for f in find_phrases("We’ll pass, thanks", ("we'll pass",))] == ["We’ll pass"]
+
+
 def test_phrases_take_any_spacing_and_prefer_the_longer_one():
     text = "Sending a letter of\nintent, or a call?"
     found = find_phrases(text, ("letter of intent", "call", "a call"))
@@ -166,4 +170,4 @@ def test_the_rule_extractor_runs_each_detector_on_each_message_in_order():
 
 
 def test_with_no_detectors_it_proposes_nothing():
-    assert RuleExtractor().extract([message("We'll offer $230k")], DealContext()) == []
+    assert RuleExtractor(()).extract([message("We'll offer $230k")], DealContext()) == []

@@ -28,8 +28,9 @@ class Money(Found):
 def find_phrases(text: str, phrases: tuple[str, ...]) -> list[Found]:
     """Each place one of `phrases` appears as whole words, case aside, in reading order.
 
-    A space in a phrase matches any run of spaces or a line break ("letter of  intent"). When
-    two phrases overlap ("call", "a call"), the longer one wins.
+    A space in a phrase matches any run of spaces or a line break ("letter of  intent"), and an
+    apostrophe matches the curly one phones type ("we’ll pass"). When two phrases overlap
+    ("call", "a call"), the longer one wins.
     """
     regex = _phrase_regex(tuple(sorted(phrases, key=len, reverse=True)))
     return [Found(m.start(), m.end(), m.group()) for m in regex.finditer(text)]
@@ -37,7 +38,11 @@ def find_phrases(text: str, phrases: tuple[str, ...]) -> list[Found]:
 
 @cache
 def _phrase_regex(phrases: tuple[str, ...]) -> re.Pattern[str]:
-    alternatives = "|".join(r"\s+".join(map(re.escape, p.split())) for p in phrases if p.strip())
+    alternatives = "|".join(
+        r"\s+".join(re.escape(word).replace("'", "['’]") for word in p.split())
+        for p in phrases
+        if p.strip()
+    )
     return re.compile(rf"(?<!\w)(?:{alternatives})(?!\w)", re.IGNORECASE)
 
 
@@ -49,6 +54,39 @@ def near(text: str, found: Found, phrases: tuple[str, ...], chars: int = 60) -> 
     if not window:
         return None
     return min(window, key=lambda f: min(abs(f.start - found.end), abs(found.start - f.end)))
+
+
+def near_in_sentence(
+    text: str, found: Found, phrases: tuple[str, ...], chars: int = 60
+) -> Found | None:
+    """`near`, but only within `found`'s own sentence: in "We have $600k set aside. We'd offer
+    $420k", the offer word belongs with $420k, not with the $600k a sentence earlier."""
+    sentence = sentence_of(text, found)
+    inside = Found(found.start - sentence.start, found.end - sentence.start, found.text)
+    word = near(sentence.text, inside, phrases, chars)
+    if word is None:
+        return None
+    return Found(word.start + sentence.start, word.end + sentence.start, word.text)
+
+
+def sentence_of(text: str, found: Found) -> Found:
+    """The sentence `found` is in: from the end of the previous sentence (".", "!" or "?"
+    followed by a space, or a line break) to the end of its own, ending mark included."""
+    start = 0
+    for end in _SENTENCE_END.finditer(text, 0, found.start):
+        start = end.end()
+    after = _SENTENCE_END.search(text, found.end)
+    stop = after.end() if after else len(text)
+    while start < stop and text[start].isspace():
+        start += 1
+    while stop > start and text[stop - 1].isspace():
+        stop -= 1
+    return Found(start, stop, text[start:stop])
+
+
+# A sentence ends at ".", "!" or "?" followed by a space or the end, or at a line break. So
+# "$1.2m" and "e.g. this" don't end one, but "e.g. this" does mid-way: a rare, harmless cut.
+_SENTENCE_END = re.compile(r"[.!?]+(?=\s|$)|\n")
 
 
 def quote(text: str, *spans: Found) -> str:
