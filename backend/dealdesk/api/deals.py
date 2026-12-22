@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session, aliased
 
 from dealdesk.api.brokers import CurrentBroker
@@ -26,6 +26,7 @@ from dealdesk.models import (
     DealStageChange,
     Event,
     SellerBlocker,
+    SellerRequest,
 )
 from dealdesk.models.campaign import CampaignType
 from dealdesk.models.core import BusinessModel, DealStage
@@ -63,6 +64,7 @@ class ChecklistItemOut(BaseModel):
     requested_at: datetime | None
     received_at: datetime | None
     verified_at: datetime | None
+    wanted_by: list[PersonOut]  # buyers waiting on it, by name
 
 
 class ChecklistOut(BaseModel):
@@ -79,6 +81,7 @@ class BlockerOut(BaseModel):
     opened_at: datetime
     resolved_at: datetime | None  # None while open
     logged_by: PersonOut
+    wanted_by: list[PersonOut]  # buyers waiting on it, by name
 
 
 class ListingCopyOut(BaseModel):
@@ -214,18 +217,31 @@ def _checklist(session: Session, deal_id: int) -> ChecklistOut:
         total=len(items),
         received=sum(i.status in done for i in items),
         verified=sum(i.status is ChecklistStatus.VERIFIED for i in items),
-        items=[
-            ChecklistItemOut(
-                key=i.key,
-                label=i.label,
-                status=i.status,
-                requested_at=i.requested_at,
-                received_at=i.received_at,
-                verified_at=i.verified_at,
-            )
-            for i in items
-        ],
+        items=[checklist_item_out(session, i) for i in items],
     )
+
+
+def checklist_item_out(session: Session, item: ChecklistItem) -> ChecklistItemOut:
+    return ChecklistItemOut(
+        key=item.key,
+        label=item.label,
+        status=item.status,
+        requested_at=item.requested_at,
+        received_at=item.received_at,
+        verified_at=item.verified_at,
+        wanted_by=wanted_by(session, SellerRequest.checklist_item_id == item.id),
+    )
+
+
+def wanted_by(session: Session, which: ColumnElement[bool]) -> list[PersonOut]:
+    """The buyers waiting on one checklist item or blocker, by name."""
+    rows = session.execute(
+        select(Buyer.id, Buyer.display_name)
+        .join(SellerRequest, SellerRequest.buyer_id == Buyer.id)
+        .where(which)
+        .order_by(Buyer.display_name, Buyer.id)
+    ).all()
+    return [PersonOut(id=id, name=name) for id, name in rows]
 
 
 def _blockers(session: Session, deal_id: int) -> list[BlockerOut]:
@@ -240,10 +256,10 @@ def _blockers(session: Session, deal_id: int) -> list[BlockerOut]:
         key=lambda r: r[0].resolved_at,
         reverse=True,
     )
-    return [blocker_out(blocker, by) for blocker, by in [*still_open, *resolved]]
+    return [blocker_out(session, blocker, by) for blocker, by in [*still_open, *resolved]]
 
 
-def blocker_out(blocker: SellerBlocker, logged_by: Broker) -> BlockerOut:
+def blocker_out(session: Session, blocker: SellerBlocker, logged_by: Broker) -> BlockerOut:
     return BlockerOut(
         id=blocker.id,
         kind=blocker.kind,
@@ -251,6 +267,7 @@ def blocker_out(blocker: SellerBlocker, logged_by: Broker) -> BlockerOut:
         opened_at=blocker.opened_at,
         resolved_at=blocker.resolved_at,
         logged_by=PersonOut(id=logged_by.id, name=logged_by.name),
+        wanted_by=wanted_by(session, SellerRequest.seller_blocker_id == blocker.id),
     )
 
 

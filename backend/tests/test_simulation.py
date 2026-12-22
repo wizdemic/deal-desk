@@ -9,11 +9,13 @@ from sqlalchemy.orm import Session
 from dealdesk.clock import SIM_START, week_start
 from dealdesk.models import (
     Broker,
+    Buyer,
     Campaign,
     ChecklistItem,
     Deal,
     DealStageChange,
     Event,
+    SellerRequest,
     SimTimelineItem,
 )
 from dealdesk.models.campaign import CampaignType, ExpectedDirection, FunnelMetric
@@ -199,6 +201,31 @@ def test_checklist_update_sets_status_and_its_date(db: Session) -> None:
     item = db.scalars(select(ChecklistItem)).one()
     assert item.status is ChecklistStatus.REQUESTED
     assert item.requested_at == MON_WEEK_1
+
+
+def test_scripted_request_records_the_buyers_waiting_on_it(db: Session) -> None:
+    broker, deal = add_world(db)
+    ava = Buyer(display_name="Ava Lindqvist", created_by_broker_id=broker.id, created_at=SIM_START)
+    db.add_all([ava, ChecklistItem(deal_id=deal.id, key="pnl_24m", label="P&L (24 months)")])
+    db.flush()
+    schedule(
+        db,
+        MON_WEEK_1,
+        TimelineKind.CHECKLIST_UPDATE,
+        deal_id=deal.id,
+        key="pnl_24m",
+        status="requested",
+        for_buyer_ids=[ava.id],
+    )
+
+    advance_week(db, 1)
+
+    request = db.scalars(select(SellerRequest)).one()
+    assert (request.buyer_id, request.requested_at, request.logged_by_broker_id) == (
+        ava.id,
+        MON_WEEK_1,
+        deal.owner_broker_id,
+    )
 
 
 def test_checklist_update_never_moves_an_item_backwards(db: Session) -> None:

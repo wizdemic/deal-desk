@@ -19,7 +19,16 @@ from dealdesk.digest import (
     urgency,
     week_counts,
 )
-from dealdesk.models import Broker, Buyer, ChecklistItem, Deal, Digest, Event, SellerBlocker
+from dealdesk.models import (
+    Broker,
+    Buyer,
+    ChecklistItem,
+    Deal,
+    Digest,
+    Event,
+    SellerBlocker,
+    SellerRequest,
+)
 from dealdesk.models.core import BusinessModel, DealStage
 from dealdesk.models.events import Direction, EventType, PassReason
 from dealdesk.models.seller import BlockerKind, ChecklistStatus
@@ -221,6 +230,41 @@ def test_the_digest_lists_waiting_buyers_and_seller_chases_on_my_deals(world, db
     assert [w.deal.name for w in world.digest(world.alex).waiting] == ["Mosswick SEO Studio"]
 
 
+def test_the_digest_names_who_waits_on_seller_items(world, db):
+    item = db.scalars(select(ChecklistItem)).one()
+    db.add(
+        SellerRequest(
+            buyer_id=world.ava.id,
+            checklist_item_id=item.id,
+            requested_at=NOW - timedelta(days=10),
+            logged_by_broker_id=world.nigel.id,
+        )
+    )
+    world.log(world.deal, world.ava, NOW - timedelta(days=4), EventType.MESSAGE)
+    generate(db, 2, NOW)
+
+    mine = world.digest(world.nigel)
+    [chase] = [s for s in mine.seller if s.deal.name == "Bluepine Sync"]
+    assert chase.items[0].buyers == ["Ava Lindqvist"]
+    assert chase.wording == (
+        "Chase the seller for P&L (24 months), wanted by Ava Lindqvist: overdue up to 14 days"
+    )
+    assert mine.waiting[0].also_waiting_on == ["P&L (24 months)"]
+
+
+def test_digests_stored_before_v2_still_read(world, db):
+    generate(db, 2, NOW)
+    row = db.scalars(select(Digest).where(Digest.broker_id == world.nigel.id)).one()
+    old = dict(row.payload_json, digest_version="digest.v1")
+    for chase in old["seller"]:
+        for item in chase["items"]:
+            del item["buyers"]
+    for wait in old["waiting"]:
+        del wait["also_waiting_on"]
+    payload = DigestPayload.model_validate(old)
+    assert all(i.buyers == [] for c in payload.seller for i in c.items)
+
+
 def test_deal_cards_for_active_deals_most_urgent_first(world, db):
     world.log(world.quiet, world.ava, NOW - timedelta(days=4), EventType.MESSAGE)
     world.log(world.quiet, world.ben, NOW - timedelta(days=3), EventType.NDA_SIGNED)
@@ -284,7 +328,7 @@ def test_the_api_reads_my_digests_and_counts_late_events(client, world, db):
 
     body = get(client, world.nigel, "/api/digests/3").json()
     assert (body["week"], body["late_events"]) == (3, 0)
-    assert body["payload"]["digest_version"] == "digest.v1"
+    assert body["payload"]["digest_version"] == "digest.v2"
 
     # Logged now, about a call last Thursday (week 4) and one in week 3.
     now = get_clock(db).sim_now

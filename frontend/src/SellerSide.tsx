@@ -1,5 +1,6 @@
 // The seller side of a deal page: the due-diligence checklist and blockers (SPEC F0.8, step 6a).
 // Overdue requests and blockers open more than 5 days are what rule R3 will chase (step 6b).
+// A requested item or a blocker can name the buyers waiting on it; the round-up shows them.
 
 import {
   Anchor,
@@ -7,6 +8,8 @@ import {
   Button,
   Group,
   Menu,
+  MultiSelect,
+  Popover,
   Select,
   Stack,
   Text,
@@ -14,13 +17,14 @@ import {
   Title,
   UnstyledButton,
 } from "@mantine/core";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
   api,
   type Blocker,
   type BlockerKind,
+  type BuyerOption,
   type ChecklistItem,
   type ChecklistStatus,
   type Deal,
@@ -48,14 +52,123 @@ export function Checklist(props: { slug: string; checklist: Deal["checklist"]; n
       </Text>
       <Stack gap={6}>
         {checklist.items.map((item) => (
-          <Group key={item.key} justify="space-between" wrap="nowrap" gap="xs">
-            <Text size="sm">{item.label}</Text>
+          <Group key={item.key} justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
+            <div>
+              <Text size="sm">{item.label}</Text>
+              {item.status === "requested" && (
+                <Group gap={6}>
+                  {item.wanted_by.length > 0 && (
+                    <Text size="xs" c="dimmed">
+                      for {names(item.wanted_by)}
+                    </Text>
+                  )}
+                  <AddBuyers slug={slug} item={item} />
+                </Group>
+              )}
+            </div>
             <StatusMenu slug={slug} item={item} now={now} />
           </Group>
         ))}
       </Stack>
     </>
   );
+}
+
+/** "+ buyer": record more buyers waiting on a requested item. */
+function AddBuyers({ slug, item }: { slug: string; item: ChecklistItem }) {
+  const { broker } = useBroker();
+  const refresh = useRefreshDeal(slug);
+  const [opened, setOpened] = useState(false);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const add = useMutation({
+    mutationFn: () =>
+      api<ChecklistItem>(`/deals/${slug}/checklist/${item.key}/buyers`, {
+        method: "POST",
+        body: { buyer_ids: chosen.map(Number) },
+        brokerId: broker.id,
+      }),
+    onSuccess: async () => {
+      await refresh();
+      setChosen([]);
+      setOpened(false);
+    },
+  });
+
+  return (
+    <Popover
+      opened={opened}
+      onChange={setOpened}
+      position="bottom-start"
+      transitionProps={{ duration: 0 }}
+      trapFocus
+      withinPortal
+    >
+      <Popover.Target>
+        <Anchor component="button" size="xs" onClick={() => setOpened((o) => !o)}>
+          + buyer
+        </Anchor>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap={6} w={260}>
+          <BuyerPicker
+            label="Buyers waiting on it"
+            value={chosen}
+            onChange={setChosen}
+            exclude={item.wanted_by.map((b) => b.id)}
+            inPopover
+          />
+          {add.isError && (
+            <Text size="xs" c="red">
+              {add.error.message}
+            </Text>
+          )}
+          <Button
+            size="xs"
+            disabled={chosen.length === 0 || add.isPending}
+            onClick={() => add.mutate()}
+          >
+            Add
+          </Button>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+/** Pick buyers by name; the firm's buyers list is fetched once and shared. */
+function BuyerPicker(props: {
+  label: string;
+  value: string[];
+  onChange: (ids: string[]) => void;
+  exclude?: number[]; // already recorded
+  inPopover?: boolean; // keep the options inside the popover, so picking doesn't close it
+}) {
+  const buyers = useQuery({ queryKey: ["buyers"], queryFn: () => api<BuyerOption[]>("/buyers") });
+  const skip = new Set(props.exclude ?? []);
+  return (
+    <MultiSelect
+      size="xs"
+      label={props.label}
+      placeholder={buyers.isPending ? "Loading buyers…" : "Search buyers"}
+      data={(buyers.data ?? [])
+        .filter((b) => !skip.has(b.id))
+        .map((b) => ({
+          value: String(b.id),
+          label: b.company ? `${b.name} (${b.company})` : b.name,
+        }))}
+      value={props.value}
+      onChange={props.onChange}
+      searchable
+      hidePickedOptions
+      nothingFoundMessage="No buyer by that name"
+      comboboxProps={{ withinPortal: !props.inPopover, transitionProps: { duration: 0 } }}
+      error={buyers.isError ? buyers.error.message : undefined}
+    />
+  );
+}
+
+function names(people: { name: string }[]): string {
+  return people.map((p) => p.name).join(", ");
 }
 
 /** The item's status badge; clicking it offers every status (back too, to fix mistakes). */
@@ -182,6 +295,11 @@ function OpenBlocker({ slug, blocker, now }: { slug: string; blocker: Blocker; n
           )}
         </Group>
         <Text size="sm">{blocker.description}</Text>
+        {blocker.wanted_by.length > 0 && (
+          <Text size="xs" c="dimmed">
+            for {names(blocker.wanted_by)}
+          </Text>
+        )}
         <Text size="xs" c="dimmed">
           logged by {blocker.logged_by.name}, {simDay(blocker.opened_at, now)}
         </Text>
@@ -208,11 +326,12 @@ function BlockerForm({ slug, onDone }: { slug: string; onDone: () => void }) {
   const refresh = useRefreshDeal(slug);
   const [kind, setKind] = useState<BlockerKind>("other");
   const [description, setDescription] = useState("");
+  const [waiting, setWaiting] = useState<string[]>([]);
   const log = useMutation({
     mutationFn: () =>
       api<Blocker>(`/deals/${slug}/blockers`, {
         method: "POST",
-        body: { kind, description: description.trim() },
+        body: { kind, description: description.trim(), for_buyer_ids: waiting.map(Number) },
         brokerId: broker.id,
       }),
     onSuccess: async () => {
@@ -242,6 +361,7 @@ function BlockerForm({ slug, onDone }: { slug: string; onDone: () => void }) {
         onChange={(event) => setDescription(event.currentTarget.value)}
         maxLength={2000}
       />
+      <BuyerPicker label="Buyers waiting on it (optional)" value={waiting} onChange={setWaiting} />
       {log.isError && (
         <Text size="xs" c="red">
           {log.error.message}

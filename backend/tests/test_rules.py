@@ -17,6 +17,7 @@ from dealdesk.rules.v1 import (
     RuleEvent,
     SentTouch,
     Snapshot,
+    Wanter,
     evaluate,
     r1_buyer_waiting,
     r3_seller_overdue,
@@ -136,10 +137,11 @@ def test_r1_a_reply_on_another_deal_does_not_count():
 
 
 def test_r3_lists_overdue_items_and_blockers_per_deal_oldest_first():
+    ava, ben = Wanter(7, "Ava Lindqvist"), Wanter(8, "Ben Hartlow")
     newer = RequestedItem(11, 1, "Inventory report", NOW - days(6))
-    older = RequestedItem(12, 1, "P&L (24 months)", NOW - days(9))
+    older = RequestedItem(12, 1, "P&L (24 months)", NOW - days(9), wanted_by=(ava, ben))
     recent = RequestedItem(13, 1, "Supplier list", NOW - days(5))  # exactly 5 days: not yet
-    blocker = OpenBlocker(21, 1, "No 2024 P&L", NOW - days(8))
+    blocker = OpenBlocker(21, 1, "No 2024 P&L", NOW - days(8), wanted_by=(ben,))
     (t,) = r3_seller_overdue(snap(requested_items=[newer, older, recent], open_blockers=[blocker]))
     assert (t.rule_id, t.deal_id, t.buyer_id) == (RuleId.R3, 1, None)
     assert t.evidence == (
@@ -149,10 +151,10 @@ def test_r3_lists_overdue_items_and_blockers_per_deal_oldest_first():
     )
     assert t.params == {
         "items": [
-            {"label": "P&L (24 months)", "days": 9},
-            {"label": "Inventory report", "days": 6},
+            {"label": "P&L (24 months)", "days": 9, "buyers": ["Ava Lindqvist", "Ben Hartlow"]},
+            {"label": "Inventory report", "days": 6, "buyers": []},
         ],
-        "blockers": [{"description": "No 2024 P&L", "days": 8}],
+        "blockers": [{"description": "No 2024 P&L", "days": 8, "buyers": ["Ben Hartlow"]}],
     }
 
 

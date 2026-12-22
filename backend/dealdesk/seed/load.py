@@ -39,6 +39,7 @@ KEY_FIELDS = {
     "deal_key": ("deal_id", "deal"),
     "buyer_key": ("buyer_id", "buyer"),
     "recipient_buyer_keys": ("recipient_buyer_ids", "buyer"),  # a list of keys
+    "for_buyer_keys": ("for_buyer_ids", "buyer"),  # who a checklist request is for
 }
 
 type Ids = dict[str, dict[str, int]]  # "broker" | "deal" | "buyer" -> world key -> database id

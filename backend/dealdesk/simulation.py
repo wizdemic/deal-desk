@@ -22,6 +22,7 @@ from dealdesk.models import (
     Deal,
     DealStageChange,
     Event,
+    SellerRequest,
     SimClock,
     SimTimelineItem,
     Touch,
@@ -181,6 +182,17 @@ def _apply_checklist_update(session: Session, item: SimTimelineItem) -> None:
         return
     checklist_item.status = status
     setattr(checklist_item, status.date_field, item.release_at)
+    if status is ChecklistStatus.REQUESTED and p.get("for_buyer_ids"):
+        owner_id = session.get_one(Deal, p["deal_id"]).owner_broker_id
+        for buyer_id in p["for_buyer_ids"]:
+            session.add(
+                SellerRequest(
+                    buyer_id=buyer_id,
+                    checklist_item_id=checklist_item.id,
+                    requested_at=item.release_at,
+                    logged_by_broker_id=owner_id,  # the deal's broker asked the seller
+                )
+            )
 
 
 def _apply_stage_change(session: Session, item: SimTimelineItem) -> None:

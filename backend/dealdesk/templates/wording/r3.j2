@@ -1,5 +1,10 @@
-{# R3: the seller owes items or has blockers open, all more than 5 days. #}
-{% set outstanding = (items | map(attribute="label") | list) + (blockers | map(attribute="description") | list) %}
-{% set oldest = ((items | map(attribute="days") | list) + (blockers | map(attribute="days") | list)) | max %}
+{# R3: the seller owes items or has blockers open, all more than 5 days. Items come before
+   blockers, each oldest first; the first one is named, with the buyers waiting on it. #}
+{% set outstanding = items + blockers %}
+{% set first = outstanding[0] %}
+{% set oldest = (outstanding | map(attribute="days") | list) | max %}
 {% set more = outstanding | length - 1 %}
-Chase the seller for {{ outstanding[0] | clip(60) }}{% if more %} and {{ more }} more{% endif %}: overdue up to {{ oldest | days }}
+{% set wanted = ", wanted by " ~ (first.buyers | and_list) if first.buyers else "" %}
+{# A comma before "and" only after a list of names, so it can't read as one more buyer. #}
+{% set rest = ((", and " if first.buyers else " and ") ~ more ~ " more") if more else "" %}
+Chase the seller for {{ (first.label if items else first.description) | clip(60) }}{{ wanted }}{{ rest }}: overdue up to {{ oldest | days }}

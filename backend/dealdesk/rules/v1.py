@@ -67,6 +67,14 @@ class RuleEvent:
 
 
 @dataclass(frozen=True)
+class Wanter:
+    """A buyer waiting on something from the seller."""
+
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
 class RequestedItem:
     """A checklist item in the `requested` state."""
 
@@ -74,6 +82,7 @@ class RequestedItem:
     deal_id: int
     label: str
     requested_at: datetime
+    wanted_by: tuple[Wanter, ...] = ()  # buyers waiting on it, by id
 
 
 @dataclass(frozen=True)
@@ -82,6 +91,7 @@ class OpenBlocker:
     deal_id: int
     description: str
     opened_at: datetime
+    wanted_by: tuple[Wanter, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -190,7 +200,8 @@ def r1_buyer_waiting(s: Snapshot) -> list[Trigger]:
 
 def r3_seller_overdue(s: Snapshot) -> list[Trigger]:
     """Checklist items requested more than 5 days ago and not yet received, and blockers open
-    more than 5 days. One trigger per deal, listing everything outstanding, oldest first."""
+    more than 5 days. One trigger per deal, listing everything outstanding, oldest first,
+    each with the names of the buyers waiting on it."""
     active = _active(s, ACTIVE)
     items: dict[int, list[RequestedItem]] = defaultdict(list)
     blockers: dict[int, list[OpenBlocker]] = defaultdict(list)
@@ -215,11 +226,19 @@ def r3_seller_overdue(s: Snapshot) -> list[Trigger]:
                 ),
                 {
                     "items": [
-                        {"label": i.label, "days": _days(s.now - i.requested_at)}
+                        {
+                            "label": i.label,
+                            "days": _days(s.now - i.requested_at),
+                            "buyers": [w.name for w in i.wanted_by],
+                        }
                         for i in overdue_items
                     ],
                     "blockers": [
-                        {"description": b.description, "days": _days(s.now - b.opened_at)}
+                        {
+                            "description": b.description,
+                            "days": _days(s.now - b.opened_at),
+                            "buyers": [w.name for w in b.wanted_by],
+                        }
                         for b in overdue_blockers
                     ],
                 },

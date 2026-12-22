@@ -6,8 +6,10 @@ digest: an event that arrives late shows up in the next week's numbers, and the 
 says how many arrived late for its week (api/digests.py) rather than changing.
 
 What's in it, top to bottom (SPEC F2 layout):
-1. Buyers waiting on you: R1 on the broker's deals, longest wait first, with draft replies.
-2. Seller-side blockers: R3 on the broker's deals, oldest first, with chase messages.
+1. Buyers waiting on you: R1 on the broker's deals, longest wait first, with draft replies,
+   and anything each buyer is also waiting on from the seller.
+2. Seller-side blockers: R3 on the broker's deals, oldest first, with chase messages and the
+   buyers waiting on each item.
 3. One card per active deal, most urgent first: this week's numbers against last week's,
    checklist progress, the most engaged buyers, this week's pass reasons, and up to three
    open next steps.
@@ -35,12 +37,13 @@ from dealdesk.models.events import Direction, EventType, PassReason
 from dealdesk.models.next_steps import RuleId, StepStatus
 from dealdesk.models.seller import ChecklistStatus
 from dealdesk.rules.load import load_snapshot
-from dealdesk.rules.v1 import ACTIVE, RULES_VERSION, Trigger, evaluate
+from dealdesk.rules.v1 import ACTIVE, RULES_VERSION, Snapshot, Trigger, evaluate
 from dealdesk.steps import Names
 from dealdesk.templates import render
 from dealdesk.tracker.funnel import CALL_TYPES, CONTACT_TYPES, QUIET_BEFORE_CONTACT
 
-DIGEST_VERSION = "digest.v1"  # bump when the payload's shape or contents change
+# v2: seller items name the buyers waiting on them; waiting buyers list what else they await.
+DIGEST_VERSION = "digest.v2"  # bump when the payload's shape or contents change
 URGENCY_VERSION = "urgency.v1"  # bump when the score below changes
 
 # urgency.v1 = 3 per waiting buyer + 1 per week the oldest seller item is overdue + 5 if stalled.
@@ -78,16 +81,21 @@ class Waiting(BaseModel):
     wording: str
     draft: str
     step_id: int | None  # the open next step for it, if there is one
+    # Checklist items and blockers this buyer is waiting on from the seller, on this deal.
+    # Defaults keep digests stored before v2 readable.
+    also_waiting_on: list[str] = []
 
 
 class ItemAge(BaseModel):
     label: str
     days: int
+    buyers: list[str] = []  # who is waiting on it
 
 
 class BlockerAge(BaseModel):
     description: str
     days: int
+    buyers: list[str] = []
 
 
 class SellerChase(BaseModel):
@@ -280,8 +288,8 @@ def urgency(waiting: int, oldest_seller_days: int, stalled: bool) -> Urgency:
 def generate(session: Session, week: int, now: datetime) -> int:
     """Store every broker's digest for `week`, as of `now` (the moment after it ended).
     A broker who already has one for the week keeps it. Returns how many were made."""
-    triggers = evaluate(load_snapshot(session, now))
-    inputs = _Inputs(session, triggers, now)
+    snapshot = load_snapshot(session, now)
+    inputs = _Inputs(session, snapshot, evaluate(snapshot), now)
     made = 0
     for broker in session.scalars(select(Broker).order_by(Broker.id)):
         exists = session.scalar(
@@ -307,9 +315,20 @@ def generate(session: Session, week: int, now: datetime) -> int:
 class _Inputs:
     """Everything the digests need, loaded once and shared by every broker's digest."""
 
-    def __init__(self, session: Session, triggers: list[Trigger], now: datetime) -> None:
+    def __init__(
+        self, session: Session, snapshot: Snapshot, triggers: list[Trigger], now: datetime
+    ) -> None:
         self.now = now
         self.triggers = triggers
+
+        # (deal, buyer) -> what that buyer is waiting on from the seller, at any age.
+        self.from_seller: dict[tuple[int, int], list[str]] = defaultdict(list)
+        for item in snapshot.requested_items:
+            for w in item.wanted_by:
+                self.from_seller[(item.deal_id, w.id)].append(item.label)
+        for blocker in snapshot.open_blockers:
+            for w in blocker.wanted_by:
+                self.from_seller[(blocker.deal_id, w.id)].append(blocker.description)
         self.names = Names(session, triggers)
         self.deals = session.scalars(select(Deal).order_by(Deal.name, Deal.id)).all()
 
@@ -453,6 +472,7 @@ class _Inputs:
             wording=wording,
             draft=draft,
             step_id=self.step_ids.get((t.rule_id, t.deal_id, t.buyer_id)),
+            also_waiting_on=self.from_seller.get((t.deal_id, t.buyer_id), []),
         )
 
     def _seller(self, t: Trigger, deal: DealRef) -> SellerChase:

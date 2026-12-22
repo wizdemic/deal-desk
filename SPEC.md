@@ -198,6 +198,7 @@ Plain functions run on each message. Every match records the exact text that tri
   - *Agency:* client list + contract terms, client concentration, staff/contractor list, owner hours
 - Item states: `not_requested → requested → received → verified`, with dates.
 - An item that is `requested` with no `received` after N days is a **seller blocker** (feeds F2 and R3). Seller blockers can also be logged by hand with shorthand (`#deal blocker:"no 2024 P&L"`).
+- A requested item or a blocker can name the **buyers waiting on it** (several per item). The round-up shows them next to the item, and next to each waiting buyer. Drafts to the seller count the buyers but never name them.
 - Why it matters: this turns the PRD's "brokers chase financials" problem into a visible, trackable list instead of a hidden one.
 
 #### F0.9 Draft templates
@@ -406,6 +407,7 @@ Seller(id, deal_id, name, notes)
 ChecklistTemplate(business_model, items_json, version)
 ChecklistItem(id, deal_id, key, label, status[not_requested|requested|received|verified], requested_at, received_at, verified_at, note)
 SellerBlocker(id, deal_id, kind, description, opened_at, resolved_at, source_ref)   -- logged by hand; overdue checklist items are derived
+SellerRequest(id, buyer_id, checklist_item_id?, seller_blocker_id?, requested_at, logged_by_broker_id)   -- a buyer waiting on one item or blocker
 Buyer(id, display_name, company, buybox_json, created_by)
 BuyerIdentity(id, buyer_id, kind[platform|email|phone|chat|linkedin|name], value_normalised)
 MergeRecord(id, survivor_id, merged_id, snapshot_json, by, at, undone_at)

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from dealdesk.clock import get_clock, week_start
-from dealdesk.models import Broker, ChecklistItem, Deal, SellerBlocker
+from dealdesk.models import Broker, Buyer, ChecklistItem, Deal, SellerBlocker
 from dealdesk.models.core import BusinessModel, DealStage
 from dealdesk.models.seller import BlockerKind, ChecklistStatus
 
@@ -165,3 +165,60 @@ def test_deal_page_lists_open_blockers_oldest_first_then_resolved(client, world,
         "fixed late",
         "fixed early",
     ]
+
+
+# --- buyers waiting on the seller ---------------------------------------------------------------
+
+
+def buyer(db: Session, world: World, name: str) -> Buyer:
+    b = Buyer(display_name=name, created_by_broker_id=world.nigel.id, created_at=EARLIER)
+    db.add(b)
+    db.flush()
+    return b
+
+
+def add_buyers(client: TestClient, ids: list[int], key: str = "pnl_24m", by: int | None = None):
+    headers = {"X-Broker-Id": str(by)} if by else {}
+    return client.post(
+        f"/api/deals/bluepine-sync/checklist/{key}/buyers", json={"buyer_ids": ids}, headers=headers
+    )
+
+
+def test_buyers_can_be_added_to_a_requested_item_once_each(client, world, db):
+    ava, ben = buyer(db, world, "Ava Lindqvist"), buyer(db, world, "Ben Hartlow")
+    body = add_buyers(client, [ben.id], by=world.alex.id).json()
+    assert body["wanted_by"] == [{"id": ben.id, "name": "Ben Hartlow"}]
+    body = add_buyers(client, [ava.id, ben.id, ava.id], by=world.nigel.id).json()
+    assert [w["name"] for w in body["wanted_by"]] == ["Ava Lindqvist", "Ben Hartlow"]
+
+    page = client.get("/api/deals/bluepine-sync").json()
+    assert [w["name"] for w in page["checklist"]["items"][0]["wanted_by"]] == [
+        "Ava Lindqvist",
+        "Ben Hartlow",
+    ]
+
+
+def test_adding_buyers_needs_a_requested_item_and_real_buyers(client, world, db):
+    ava = buyer(db, world, "Ava Lindqvist")
+    assert add_buyers(client, [999_999], by=world.nigel.id).status_code == 422
+    assert add_buyers(client, [], by=world.nigel.id).status_code == 422
+    put_status(client, "received")
+    assert add_buyers(client, [ava.id], by=world.nigel.id).status_code == 409
+    assert add_buyers(client, [ava.id], key="nope", by=world.nigel.id).status_code == 404
+
+
+def test_a_blocker_can_name_the_buyers_waiting_on_it(client, world, db):
+    ava = buyer(db, world, "Ava Lindqvist")
+    response = client.post(
+        "/api/deals/bluepine-sync/blockers",
+        json={"description": "No ads access", "for_buyer_ids": [ava.id]},
+        headers={"X-Broker-Id": str(world.nigel.id)},
+    )
+    assert response.status_code == 201
+    assert response.json()["wanted_by"] == [{"id": ava.id, "name": "Ava Lindqvist"}]
+    bad = client.post(
+        "/api/deals/bluepine-sync/blockers",
+        json={"description": "x", "for_buyer_ids": [999_999]},
+        headers={"X-Broker-Id": str(world.nigel.id)},
+    )
+    assert bad.status_code == 422

@@ -12,7 +12,14 @@ from dealdesk.models.core import DealStage
 from dealdesk.models.events import Direction, EventType, PassReason
 from dealdesk.models.seller import ChecklistStatus
 from dealdesk.models.simulation import TimelineKind
-from dealdesk.rules.v1 import DealState, RequestedItem, RuleEvent, SentTouch, Snapshot
+from dealdesk.rules.v1 import (
+    DealState,
+    RequestedItem,
+    RuleEvent,
+    SentTouch,
+    Snapshot,
+    Wanter,
+)
 from dealdesk.seed import catalog
 from dealdesk.seed.world import World
 
@@ -29,6 +36,7 @@ def snapshot_at(world: World, now: datetime) -> Snapshot:
     stage = {d.key: d.stage for d in world.deals}
     live_since: dict[str, datetime | None] = {d.key: None for d in world.deals}
     checklist: dict[tuple[str, str], tuple[ChecklistStatus, datetime, int]] = {}
+    wanted: dict[tuple[str, str], list[str]] = {}  # checklist item -> buyer keys waiting on it
     events: list[RuleEvent] = []
     sent: list[SentTouch] = []
 
@@ -70,17 +78,33 @@ def snapshot_at(world: World, now: datetime) -> Snapshot:
             status = ChecklistStatus(p["status"])
             if key not in checklist or status.rank > checklist[key][0].rank:
                 checklist[key] = (status, item.release_at, checklist.get(key, (None, None, n))[2])
+                if status is ChecklistStatus.REQUESTED:
+                    wanted.setdefault(key, []).extend(p.get("for_buyer_keys", []))
 
     return Snapshot(
         now=now,
         deals=[DealState(deal_ids[d.key], stage[d.key], live_since[d.key]) for d in world.deals],
         events=events,
         requested_items=[
-            RequestedItem(n, deal_ids[deal_key], labels[(deal_key, key)], at)
+            RequestedItem(
+                n,
+                deal_ids[deal_key],
+                labels[(deal_key, key)],
+                at,
+                wanted_by=_wanters(world, buyer_ids, wanted.get((deal_key, key), [])),
+            )
             for (deal_key, key), (status, at, n) in checklist.items()
             if status is ChecklistStatus.REQUESTED
         ],
         sent_touches=sent,
+    )
+
+
+def _wanters(world: World, buyer_ids: dict[str, int], keys: list[str]) -> tuple[Wanter, ...]:
+    """Buyers by position, as the database orders them by id."""
+    return tuple(
+        Wanter(buyer_ids[k], world.buyers[buyer_ids[k]].display_name)
+        for k in sorted(set(keys), key=buyer_ids.__getitem__)
     )
 
 

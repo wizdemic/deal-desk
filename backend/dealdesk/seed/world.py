@@ -12,6 +12,7 @@ swaps each for the matching id.
 import math
 import random
 import re
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -149,8 +150,32 @@ def build_world(
                 _week_of_activity(world, rng, deal, week)
     for storyline in storylines:
         storyline.script(world, rng)
+    _requested_for(world)
     world.script.sort(key=lambda item: item.release_at)  # stable: same-time order is kept
     return world
+
+
+def _requested_for(world: World) -> None:
+    """Say which buyers each checklist request is for: those who had asked a diligence
+    question on the deal by the time it was requested. Draws no random numbers, so the rest
+    of the world is the same as without it."""
+    asked: dict[str, list[tuple[datetime, str]]] = defaultdict(list)
+    for item in world.script:
+        p = item.payload
+        if (
+            item.kind is TimelineKind.EVENT
+            and p.get("type") == "diligence_question"
+            and p.get("direction") == "inbound"
+            and p.get("deal_key")
+            and p.get("buyer_key")
+        ):
+            asked[p["deal_key"]].append((datetime.fromisoformat(p["occurred_at"]), p["buyer_key"]))
+    for item in world.script:
+        p = item.payload
+        if item.kind is TimelineKind.CHECKLIST_UPDATE and p["status"] == "requested":
+            buyers = {b for at, b in asked[p["deal_key"]] if at < item.release_at}
+            if buyers:
+                p["for_buyer_keys"] = sorted(buyers)
 
 
 # --- people and deals ------------------------------------------------------------------------

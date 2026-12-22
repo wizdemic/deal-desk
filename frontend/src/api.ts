@@ -39,6 +39,7 @@ export type ChecklistItem = {
   requested_at: string | null;
   received_at: string | null;
   verified_at: string | null;
+  wanted_by: Person[]; // buyers waiting on it
 };
 
 export type ListingCopy = {
@@ -58,6 +59,7 @@ export type Blocker = {
   opened_at: string;
   resolved_at: string | null; // null while open
   logged_by: Person;
+  wanted_by: Person[]; // buyers waiting on it
 };
 
 export type StageChange = { from_stage: string | null; to_stage: string; at: string; by: Person };
@@ -327,11 +329,12 @@ export type DigestPayload = {
     wording: string;
     draft: string;
     step_id: number | null;
+    also_waiting_on: string[]; // items and blockers this buyer awaits from the seller
   }[]; // longest wait first
   seller: {
     deal: DealRef;
-    items: { label: string; days: number }[];
-    blockers: { description: string; days: number }[];
+    items: { label: string; days: number; buyers: string[] }[]; // buyers waiting on each
+    blockers: { description: string; days: number; buyers: string[] }[];
     wording: string;
     draft: string;
     step_id: number | null;

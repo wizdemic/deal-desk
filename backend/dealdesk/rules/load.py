@@ -7,18 +7,21 @@ blockers are read as they stand: in slice 1 `now` is always the clock's current 
 Corrections aren't applied yet: no code writes correction events in slice 1.
 """
 
+from collections import defaultdict
 from datetime import datetime
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from dealdesk.models import (
+    Buyer,
     Campaign,
     ChecklistItem,
     Deal,
     DealStageChange,
     Event,
     SellerBlocker,
+    SellerRequest,
     Touch,
 )
 from dealdesk.models.campaign import CampaignType, TouchKind
@@ -31,6 +34,7 @@ from dealdesk.rules.v1 import (
     RuleEvent,
     SentTouch,
     Snapshot,
+    Wanter,
 )
 
 
@@ -88,7 +92,10 @@ def _events(session: Session, now: datetime) -> list[RuleEvent]:
 def _requested_items(session: Session, now: datetime) -> list[RequestedItem]:
     rows = session.execute(
         select(
-            ChecklistItem.id, ChecklistItem.deal_id, ChecklistItem.label, ChecklistItem.requested_at
+            ChecklistItem.id,
+            ChecklistItem.deal_id,
+            ChecklistItem.label,
+            ChecklistItem.requested_at,
         )
         .where(
             ChecklistItem.status == ChecklistStatus.REQUESTED,
@@ -96,7 +103,8 @@ def _requested_items(session: Session, now: datetime) -> list[RequestedItem]:
         )
         .order_by(ChecklistItem.id)
     ).all()
-    return [RequestedItem(*row) for row in rows]
+    wanted = _wanted_by(session, SellerRequest.checklist_item_id, now)
+    return [RequestedItem(*row, wanted_by=wanted.get(row[0], ())) for row in rows]
 
 
 def _open_blockers(session: Session, now: datetime) -> list[OpenBlocker]:
@@ -110,7 +118,24 @@ def _open_blockers(session: Session, now: datetime) -> list[OpenBlocker]:
         .where(SellerBlocker.resolved_at.is_(None), SellerBlocker.opened_at <= now)
         .order_by(SellerBlocker.id)
     ).all()
-    return [OpenBlocker(*row) for row in rows]
+    wanted = _wanted_by(session, SellerRequest.seller_blocker_id, now)
+    return [OpenBlocker(*row, wanted_by=wanted.get(row[0], ())) for row in rows]
+
+
+def _wanted_by(
+    session: Session, target: InstrumentedAttribute[int | None], now: datetime
+) -> dict[int, tuple[Wanter, ...]]:
+    """Checklist item or blocker id -> the buyers waiting on it, by buyer id."""
+    rows = session.execute(
+        select(target, Buyer.id, Buyer.display_name)
+        .join(Buyer, SellerRequest.buyer_id == Buyer.id)
+        .where(target.is_not(None), SellerRequest.requested_at <= now)
+        .order_by(Buyer.id)
+    ).all()
+    wanted: dict[int, list[Wanter]] = defaultdict(list)
+    for target_id, buyer_id, name in rows:
+        wanted[target_id].append(Wanter(buyer_id, name))
+    return {k: tuple(v) for k, v in wanted.items()}
 
 
 def _sent_touches(session: Session, now: datetime) -> list[SentTouch]:

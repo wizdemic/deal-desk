@@ -131,6 +131,13 @@ function WeekDigest({ week, weeks }: { week: number; weeks: DigestRow[] }) {
             draft={w.draft}
             stepId={w.step_id}
             steps={steps.data}
+            details={
+              w.also_waiting_on.length > 0 ? (
+                <Text size="xs" c="dimmed">
+                  Also waiting on the seller for: {w.also_waiting_on.join(", ")}
+                </Text>
+              ) : null
+            }
           />
         ))}
       </Section>
@@ -144,6 +151,7 @@ function WeekDigest({ week, weeks }: { week: number; weeks: DigestRow[] }) {
             draft={s.draft}
             stepId={s.step_id}
             steps={steps.data}
+            details={<Outstanding items={s.items} blockers={s.blockers} />}
           />
         ))}
       </Section>
@@ -211,6 +219,7 @@ function Item(props: {
   draft?: string;
   stepId?: number | null;
   steps?: Map<number, Step>; // the open steps, once loaded
+  details?: ReactNode; // more about the line, under its wording
 }) {
   const { stepId, steps } = props;
   return (
@@ -221,8 +230,38 @@ function Item(props: {
           · {props.deal.name}
         </Anchor>
       </Text>
+      {props.details}
       {stepId != null && steps && <StepActions step={steps.get(stepId)} />}
       {props.draft && <Draft text={props.draft} />}
+    </Stack>
+  );
+}
+
+/** Everything a seller chase covers, oldest first, with who is waiting on each. */
+function Outstanding(props: {
+  items: { label: string; days: number; buyers: string[] }[];
+  blockers: { description: string; days: number; buyers: string[] }[];
+}) {
+  const rows = [
+    ...props.items.map((i) => ({ what: i.label, days: i.days, buyers: i.buyers })),
+    ...props.blockers.map((b) => ({ what: b.description, days: b.days, buyers: b.buyers })),
+  ];
+  return (
+    <Stack gap={0} pl="sm">
+      {rows.map((r, n) => (
+        <Text key={n} size="xs">
+          {r.what},{" "}
+          <Text span size="xs" style={FIGURE}>
+            {r.days} {r.days === 1 ? "day" : "days"}
+          </Text>
+          {r.buyers.length > 0 && (
+            <Text span size="xs" c="dimmed">
+              {" "}
+              · for {r.buyers.join(", ")}
+            </Text>
+          )}
+        </Text>
+      ))}
     </Stack>
   );
 }

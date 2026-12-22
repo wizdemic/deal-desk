@@ -3,7 +3,15 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -106,4 +114,30 @@ class SellerBlocker(Base):
     opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # sim time
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_ref: Mapped[str | None] = mapped_column(String(200))
+    logged_by_broker_id: Mapped[int] = mapped_column(ForeignKey("broker.id"))
+
+
+class SellerRequest(Base):
+    """A buyer is waiting on something from the seller: a checklist item or a blocker.
+
+    One row per buyer and thing, so three buyers waiting on the P&L are three rows, each with
+    when it was asked. Rows are never edited: once the item arrives or the blocker is resolved,
+    the request is simply met.
+    """
+
+    __tablename__ = "seller_request"
+    __table_args__ = (
+        CheckConstraint(
+            "(checklist_item_id IS NULL) != (seller_blocker_id IS NULL)", name="one_target"
+        ),
+        UniqueConstraint("checklist_item_id", "buyer_id"),  # nulls never clash
+        UniqueConstraint("seller_blocker_id", "buyer_id"),
+        Index("ix_seller_request_buyer_id", "buyer_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    buyer_id: Mapped[int] = mapped_column(ForeignKey("buyer.id"))
+    checklist_item_id: Mapped[int | None] = mapped_column(ForeignKey("checklist_item.id"))
+    seller_blocker_id: Mapped[int | None] = mapped_column(ForeignKey("seller_blocker.id"))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # sim time
     logged_by_broker_id: Mapped[int] = mapped_column(ForeignKey("broker.id"))

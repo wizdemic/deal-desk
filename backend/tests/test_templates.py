@@ -71,33 +71,59 @@ def test_r1_promise_quotes_what_the_broker_said():
 # --- R3, R5, R7, R8 -----------------------------------------------------------------------------
 
 
-def test_r3_lists_every_outstanding_thing_and_the_oldest_age():
+def test_r3_names_who_wants_the_first_item_and_counts_them_for_the_seller():
     context = {
         **NAMES,
         "buyer": None,
-        "items": [{"label": "P&L (24 months)", "days": 9}, {"label": "Bank statements", "days": 6}],
-        "blockers": [{"description": "No access to the ads account", "days": 12}],
+        "items": [
+            {"label": "P&L (24 months)", "days": 9, "buyers": ["Ava Lindqvist", "Ben Hartlow"]},
+            {"label": "Bank statements", "days": 6, "buyers": []},
+        ],
+        "blockers": [
+            {"description": "No access to the ads account", "days": 12, "buyers": ["Ben Hartlow"]}
+        ],
     }
     out = render(RuleId.R3, context)
-    assert out.wording == "Chase the seller for P&L (24 months) and 2 more: overdue up to 12 days"
+    assert out.wording == (
+        "Chase the seller for P&L (24 months), wanted by Ava Lindqvist and Ben Hartlow, "
+        "and 2 more: overdue up to 12 days"
+    )
     assert out.draft.startswith("Hi there,\n\nA quick nudge on Bluepine Sync.")
     assert (
-        "- P&L (24 months) (requested 9 days ago)\n"
+        "- P&L (24 months) (requested 9 days ago; 2 buyers are waiting on it)\n"
         "- Bank statements (requested 6 days ago)\n"
-        "- No access to the ads account (open for 12 days)\n\n"
+        "- No access to the ads account (open for 12 days; 1 buyer is waiting on it)\n\n"
         "Could you send them over this week"
     ) in out.draft
+    assert "Ava" not in out.draft and "Ben" not in out.draft  # the seller isn't told who
+
+
+def test_r3_without_buyers_and_a_blocker_first_when_there_are_no_items():
+    context = {
+        **NAMES,
+        "items": [],
+        "blockers": [
+            {"description": "Seller away", "days": 6, "buyers": []},
+            {"description": "No ads access", "days": 9, "buyers": []},
+        ],
+    }
+    assert render(RuleId.R3, context).wording == (
+        "Chase the seller for Seller away and 1 more: overdue up to 9 days"
+    )
 
 
 def test_r3_one_item_reads_in_the_singular_and_greets_the_seller():
     context = {
         **NAMES,
         "seller": "Priya Raman",
-        "items": [{"label": "Tax returns", "days": 1}],
+        "items": [{"label": "Tax returns", "days": 1, "buyers": ["Ava Lindqvist"]}],
         "blockers": [],
     }
     out = render(RuleId.R3, context)
-    assert out.wording == "Chase the seller for Tax returns: overdue up to 1 day"
+    assert (
+        out.wording
+        == "Chase the seller for Tax returns, wanted by Ava Lindqvist: overdue up to 1 day"
+    )
     assert out.draft.startswith("Hi Priya,")
     assert "and this is still outstanding" in out.draft
     assert "Could you send it over" in out.draft
