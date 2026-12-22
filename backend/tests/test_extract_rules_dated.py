@@ -13,8 +13,9 @@ from dealdesk.extract.items import ChecklistRef, DealContext, InputMessage, Item
 from dealdesk.extract.rules import RuleExtractor
 from dealdesk.extract.rules.calls import call_requests
 from dealdesk.extract.rules.channels import reply_channel_requests
-from dealdesk.extract.rules.documents import documents
+from dealdesk.extract.rules.documents import ALIASES, documents
 from dealdesk.extract.rules.promises import promises
+from dealdesk.seed.catalog import CHECKLISTS
 
 TUESDAY = datetime(2027, 1, 12, 9, 30, tzinfo=UTC)
 CTX = DealContext()
@@ -204,7 +205,7 @@ def test_not_a_reply_channel_request(text, role):
 
 CHECKLIST = DealContext(
     checklist=(
-        ChecklistRef("pnl", "Profit and loss statements (24 months)"),
+        ChecklistRef("pnl_24m", "Accountant-prepared P&L (24 months)"),  # as seeded
         ChecklistRef("mrr_churn_cohorts", "MRR, churn and cohort export"),
         ChecklistRef("tech_stack", "Tech stack and hosting list"),
     )
@@ -214,7 +215,7 @@ CHECKLIST = DealContext(
 @pytest.mark.parametrize(
     ("role", "file", "item", "direction"),
     [
-        ("seller", "P&L 2026.pdf", "pnl", "received"),
+        ("seller", "P&L 2026.pdf", "pnl_24m", "received"),
         ("seller", "cohorts_2026-q4.csv", "mrr_churn_cohorts", "received"),
         ("broker", "hosting-list.xlsx", "tech_stack", "sent"),
     ],
@@ -229,9 +230,15 @@ def test_an_attachment_named_like_a_checklist_item(role, file, item, direction):
     assert found.needs_review is False
 
 
+def test_every_alias_key_is_a_seeded_checklist_item():
+    # Aliases keyed by a name no checklist uses never apply: the P&L's did, once ("pnl").
+    seeded = {key for items in CHECKLISTS.values() for key, _ in items}
+    assert set(ALIASES) <= seeded
+
+
 def test_two_checklist_items_matching_is_a_guess_for_review():
     (found,) = documents(said("", "seller", attachment="pnl and churn.pdf"), CHECKLIST)
-    assert (found.payload["item"], found.needs_review) == ("pnl", True)
+    assert (found.payload["item"], found.needs_review) == ("pnl_24m", True)
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,19 @@
+{
+  "title": "Email thread where each reply quotes the one before",
+  "roles": {"jordan@hale-brokerage.example": "broker", "owen@pricegroup.example": "buyer"},
+  "expected": [
+    {"email": "01-buyer-questions.eml", "kind": "diligence_question",
+     "fields": {"topic": "profit"}},
+    {"email": "01-buyer-questions.eml", "kind": "diligence_question",
+     "fields": {"topic": "supplier"}, "note": "SKUs exclusive to one manufacturer"},
+    {"email": "02-broker-reply.eml", "kind": "broker_promise", "fields": {"due": "2027-01-15"}},
+    {"email": "03-buyer-offer.eml", "kind": "offer", "fields": {"amount": 280000}},
+    {"email": "03-buyer-offer.eml", "kind": "funds",
+     "fields": {"amount": 300000, "financing_type": "cash"}}
+  ],
+  "traps": [
+    {"email": "02-broker-reply.eml", "note": "quotes both questions after 'On … wrote:'"},
+    {"email": "03-buyer-offer.eml",
+     "note": "HTML only, and quotes the broker's promise under an Outlook 'From: … Sent:' block"}
+  ]
+}

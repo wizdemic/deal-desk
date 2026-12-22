@@ -1,0 +1,24 @@
+From: Jordan Hale <jordan@hale-brokerage.example>
+To: Marcus Bell <marcus@bellventures.example>
+Subject: Harbour Candle Co: 2026 P&L
+Date: Mon, 25 Jan 2027 11:30:00 +0000
+Message-ID: <p2.jordan@hale-brokerage.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="sep"
+
+--sep
+Content-Type: text/plain; charset=utf-8
+
+Hi Marcus,
+
+Here's the 2026 P&L from the seller. She'd consider $500k if you can close by March.
+
+Jordan
+
+--sep
+Content-Type: application/pdf; name="P&L 2026.pdf"
+Content-Disposition: attachment; filename="P&L 2026.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--sep--

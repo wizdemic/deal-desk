@@ -16,7 +16,7 @@ from dealdesk.extract.text import find_phrases
 
 # Other names for the seeded checklist items, by key. A deal can add its own (ChecklistRef).
 ALIASES: dict[str, tuple[str, ...]] = {
-    "pnl": ("p&l", "pnl", "p and l", "profit and loss", "income statement", "financials"),
+    "pnl_24m": ("p&l", "pnl", "p and l", "profit and loss", "income statement", "financials"),
     "inventory_report": ("inventory", "stock report"),
     "supplier_list": ("supplier", "suppliers", "supplier list"),
     "payout_reports": ("payout", "payouts", "payout report"),

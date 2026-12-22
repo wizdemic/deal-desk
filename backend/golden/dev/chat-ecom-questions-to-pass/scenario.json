@@ -1,0 +1,26 @@
+{
+  "title": "Ecommerce buyer: questions, a promised file, a price check, a call, then a pass",
+  "roles": {"Jordan Hale": "broker", "Marcus Bell": "buyer"},
+  "day_first": true,
+  "checklist": [{"key": "supplier_list", "label": "Supplier list and terms"}],
+  "expected": [
+    {"line": 3, "kind": "diligence_question", "fields": {"topic": "refunds"}},
+    {"line": 4, "kind": "diligence_question", "fields": {"topic": "supplier"},
+     "note": "'who supplies' asks about the supplier without the word 'supplier'"},
+    {"line": 5, "kind": "broker_promise", "fields": {"due": "2027-01-13"},
+     "note": "sent Monday; 'by Wednesday' is the 13th"},
+    {"line": 8, "kind": "document", "fields": {"item": "supplier_list", "direction": "sent"}},
+    {"line": 10, "kind": "offer", "fields": {"amount": 450000},
+     "note": "'would the seller take' is how buyers float a number"},
+    {"line": 10, "kind": "funds", "fields": {"amount": 100000, "financing_type": "mixed"},
+     "note": "the $100k is their cash part; an SBA loan covers the rest"},
+    {"line": 11, "kind": "call_requested", "fields": {"date": "2027-01-14"}},
+    {"line": 13, "kind": "pass", "fields": {"reason": "customer_concentration"},
+     "note": "two wholesale accounts carry the revenue, said without the word 'concentration'"}
+  ],
+  "traps": [
+    {"line": 6, "note": "the broker answering about refunds is not a question"},
+    {"line": 7, "note": "'I'll pass this to my partner' is not passing on the deal"},
+    {"line": 12, "note": "the asking price, from the broker, is not an offer"}
+  ]
+}

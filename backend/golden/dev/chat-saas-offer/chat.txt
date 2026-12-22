@@ -1,0 +1,10 @@
+[1/18/27, 10:04:11 AM] Hannah Okoye: Hi Jordan, I looked at the listing for Tallyroll. $38k MRR on an invoicing tool is interesting.
+[1/18/27, 10:05:02 AM] Hannah Okoye: What does monthly churn look like, and is that logo or revenue churn?
+[1/18/27, 10:05:40 AM] Hannah Okoye: How much of the code did the founder write himself, and how much did contractors write?
+[1/18/27, 11:20:13 AM] Jordan Hale: Logo churn is 2.1% a month. I'll send you the cohort export tomorrow.
+[1/19/27, 9:02:55 AM] Jordan Hale: ‎<attached: 00000041-Tallyroll cohorts 2026.csv>
+[1/19/27, 4:47:30 PM] Hannah Okoye: Thanks, very helpful. We've done this before: we bought a scheduling tool in 2024 and ran it for two years.
+[1/19/27, 4:48:10 PM] Hannah Okoye: We have $1.2M available from our fund for this, no outside financing needed.
+[1/20/27, 8:15:00 AM] Hannah Okoye: We'd like to offer $1.05M, with an LOI to follow by end of week.
+[1/20/27, 8:16:30 AM] Hannah Okoye: Easier to continue over email from here: hannah@okoye-capital.example
+[1/20/27, 9:00:00 AM] Jordan Hale: Will do. Is it ok if I share your offer with the seller today?

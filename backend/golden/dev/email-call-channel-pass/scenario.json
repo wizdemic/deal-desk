@@ -1,0 +1,21 @@
+{
+  "title": "Content-site buyer asks for a call, offers WhatsApp, then passes",
+  "roles": {"jordan@hale-brokerage.example": "broker", "leah@ortiz-media.example": "buyer"},
+  "expected": [
+    {"email": "01-buyer-call.eml", "kind": "call_requested", "fields": {"date": "2027-01-18"},
+     "note": "sent Friday; 'early next week' is Monday"},
+    {"email": "01-buyer-call.eml", "kind": "diligence_question", "fields": {"topic": "traffic"},
+     "note": "'I'd like to understand…' asks without a question mark"},
+    {"email": "01-buyer-call.eml", "kind": "reply_channel_request",
+     "fields": {"channel": "whatsapp", "address": "+447700900123"},
+     "note": "stored as digits with the country-code plus, however it was written"},
+    {"email": "02-broker-reply.eml", "kind": "broker_promise", "fields": {"due": "2027-01-15"}},
+    {"email": "03-buyer-pass.eml", "kind": "pass", "fields": {"reason": "declining_trend"}}
+  ],
+  "traps": [
+    {"email": "01-buyer-call.eml", "note": "the phone number again in the signature, after '-- '"},
+    {"email": "02-broker-reply.eml",
+     "note": "the quoted call request, with 'On … wrote:' wrapped over two lines"},
+    {"email": "03-buyer-pass.eml", "note": "'thanks for the call' is not a call request"}
+  ]
+}

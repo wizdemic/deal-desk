@@ -1,0 +1,26 @@
+{
+  "title": "SaaS buyer from a fund: churn questions, cohorts sent, an offer and a move to email",
+  "roles": {"Jordan Hale": "broker", "Hannah Okoye": "buyer"},
+  "day_first": false,
+  "checklist": [{"key": "mrr_churn_cohorts", "label": "MRR, churn and cohort export"}],
+  "expected": [
+    {"line": 2, "kind": "diligence_question", "fields": {"topic": "churn"}},
+    {"line": 3, "kind": "diligence_question",
+     "note": "who wrote the code: owner dependence, staff or tech; no single topic fits"},
+    {"line": 4, "kind": "broker_promise", "fields": {"due": "2027-01-19"}},
+    {"line": 5, "kind": "document", "fields": {"item": "mrr_churn_cohorts", "direction": "sent"}},
+    {"line": 6, "kind": "past_acquisition"},
+    {"line": 7, "kind": "funds", "fields": {"amount": 1200000, "financing_type": "investor"},
+     "note": "'no outside financing' rules a loan out, it doesn't add one"},
+    {"line": 8, "kind": "offer", "fields": {"amount": 1050000},
+     "note": "the LOI is still to come, so whether this counts as one is left unscored"},
+    {"line": 8, "kind": "buyer_promise", "fields": {"due": "2027-01-22"},
+     "note": "an LOI 'to follow by end of week', sent Wednesday"},
+    {"line": 9, "kind": "reply_channel_request",
+     "fields": {"channel": "email", "address": "hannah@okoye-capital.example"}}
+  ],
+  "traps": [
+    {"line": 1, "note": "$38k MRR is the business's revenue, not an offer or funds"},
+    {"line": 10, "note": "the broker's own question is not a buyer's diligence question"}
+  ]
+}

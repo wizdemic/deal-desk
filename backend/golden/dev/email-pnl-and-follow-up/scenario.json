@@ -1,0 +1,26 @@
+{
+  "title": "The seller's P&L arrives, goes to a buyer, and the buyer replies",
+  "roles": {
+    "jordan@hale-brokerage.example": "broker",
+    "ines@harbourcandle.example": "seller",
+    "marcus@bellventures.example": "buyer"
+  },
+  "checklist": [{"key": "pnl_24m", "label": "Accountant-prepared P&L (24 months)"}],
+  "expected": [
+    {"email": "01-seller-pnl.eml", "kind": "document",
+     "fields": {"item": "pnl_24m", "direction": "received"}},
+    {"email": "02-broker-to-buyer.eml", "kind": "document",
+     "fields": {"item": "pnl_24m", "direction": "sent"}},
+    {"email": "03-buyer-reply.eml", "kind": "buyer_promise", "fields": {"due": "2027-02-01"},
+     "note": "sent Tuesday; 'by Monday' is next Monday, 1 February"},
+    {"email": "03-buyer-reply.eml", "kind": "funds",
+     "fields": {"amount": 250000, "financing_type": "mixed"},
+     "note": "$250k cash plus an SBA loan for the rest"}
+  ],
+  "traps": [
+    {"email": "01-seller-pnl.eml", "note": "revenue figures are not an offer or funds"},
+    {"email": "02-broker-to-buyer.eml",
+     "note": "the seller's price, from the broker, is not an offer"},
+    {"email": "03-buyer-reply.eml", "note": "the $500k is only in the quoted part"}
+  ]
+}

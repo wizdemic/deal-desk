@@ -1,0 +1,25 @@
+{
+  "title": "Broker and seller: documents arrive, an offer is relayed",
+  "roles": {"Jordan Hale": "broker", "Rosa Lind": "seller"},
+  "day_first": true,
+  "checklist": [
+    {"key": "traffic_sources", "label": "Traffic sources split"},
+    {"key": "revenue_by_network", "label": "Revenue by affiliate and ad network"}
+  ],
+  "expected": [
+    {"line": 3, "kind": "document",
+     "fields": {"item": "traffic_sources", "direction": "received"}},
+    {"line": 4, "kind": "document",
+     "fields": {"item": "revenue_by_network", "direction": "received"},
+     "note": "the file name is hyphenated: 'ad-network-revenue'"},
+    {"line": 7, "kind": "broker_promise", "fields": {"due": "2027-01-08"},
+     "note": "a promise to the seller counts too: the broker owes a walk-through"}
+  ],
+  "traps": [
+    {"line": 1, "note": "the broker asking the seller for files is not a buyer's question"},
+    {"line": 2, "note": "a seller's promise isn't tracked (only broker and buyer promises are)"},
+    {"line": 6, "note": "media left out of the export: no file name to match"},
+    {"line": 7, "note": "an offer relayed by the broker is logged from the buyer's own message"},
+    {"line": 8, "note": "the seller's question is not a buyer's diligence question"}
+  ]
+}
