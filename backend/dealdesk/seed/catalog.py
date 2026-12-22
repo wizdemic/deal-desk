@@ -174,7 +174,7 @@ QUESTIONS: dict[str, tuple[str, ...]] = {
 CALL_REQUESTS: tuple[str, ...] = (
     "Could we jump on a call this week to go through the numbers?",
     "I'd like to meet the founder before going further. Can we schedule something?",
-    "Happy to hop on zoom whenever suits.",
+    "Happy to hop on a video call whenever suits.",
 )
 
 # Pass messages by reason. Each uses a pass phrase plus the reason's keywords (SPEC F1, F0.5).

@@ -191,7 +191,7 @@ Plain functions run on each message. Every match records the exact text that tri
 | Direction and response time | Sender is broker or buyer; timestamps | `inbound`/`outbound` events, reply latency |
 | Buyer-initiated thread | First message in a thread for that deal is from the buyer (definition in F1) | `buyer_initiated` flag |
 | Diligence question | Buyer message containing `?` + topic keyword list (`churn`, `mrr`, `cac`, `ltv`, `inventory`, `supplier`, `refund`, `traffic`, `seo`, `owner hours`, `staff`, `margin`, `ad spend`, …) | `diligence_question(topic)` |
-| Meeting request | Phrases ("jump on a call", "hop on zoom", "meet the founder", "schedule") + `dateparser` for dates | `call_requested(date?)` |
+| Meeting request | Phrases ("jump on a call", "hop on a video call", "meet the founder", "schedule") + `dateparser` for dates | `call_requested(date?)` |
 | Offer / LOI | `offer`, `LOI`, `letter of intent` near a money amount | `offer(amount)` |
 | Pass | Pass phrases ("we'll pass", "not for us", "going to step back") → reason by **keyword scoring** against the pass-reason taxonomy | `pass(reason, score)`; no keyword hit → `other` + review |
 | Funds | Money regex (`$400k`, `400,000`, `0.4M`) **and** number words ("four hundred grand", via a word-to-number helper) within a context window of fund words (`cash`, `liquid`, `set aside`, `proof of funds`, `loan`, `investor`, `fund`) | `fact(funds, amount, financing_type)`, status *claimed* |
