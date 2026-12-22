@@ -232,7 +232,14 @@ function Item(props: {
       </Text>
       {props.details}
       {stepId != null && steps && <StepActions step={steps.get(stepId)} />}
-      {props.draft && <Draft text={props.draft} />}
+      {props.draft && (
+        <Draft
+          // A live step's current suggestion and the broker's saved words win over the frozen
+          // text: the draft box is for acting now.
+          suggested={(stepId != null && steps?.get(stepId)?.draft) || props.draft}
+          step={stepId != null ? steps?.get(stepId) : undefined}
+        />
+      )}
     </Stack>
   );
 }

@@ -7,13 +7,16 @@ R1 step. The sync writes nothing when nothing has changed.
 A broker moves a step with PUT: accept it, mark it done, dismiss it with a reason, or snooze
 it until a sim date. Done, dismissed and resolved steps are closed for good; if the trigger
 fires again from something new, the sync proposes a fresh step instead.
+
+Before copying a draft, the broker can put it in their own words (PUT .../draft, "my voice",
+SPEC F0.9). The suggestion stays alongside, so they can always go back to it.
 """
 
 from datetime import UTC, date, datetime, time
 from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
@@ -66,7 +69,9 @@ class StepOut(BaseModel):
     deal: DealRef
     buyer: BuyerRef | None
     wording: str
-    draft: str | None
+    draft: str | None  # the suggestion, from the template
+    draft_edited: str | None  # the broker's own version, when they've saved one
+    draft_edited_at: datetime | None
     evidence: list[EvidenceOut]
     status: StepStatus
     dismiss_reason: DismissReason | None
@@ -88,6 +93,11 @@ class StepIn(BaseModel):
         if (self.status == "snoozed") != (self.snooze_until is not None):
             raise ValueError("Give a snooze_until date when snoozing a step, and only then.")
         return self
+
+
+class DraftIn(BaseModel):
+    # None, blank, or the suggestion itself: go back to the suggestion.
+    text: Annotated[str | None, Field(max_length=10_000)] = None
 
 
 @router.get("")
@@ -143,6 +153,25 @@ def move_step(step_id: int, body: StepIn, session: SessionDep) -> StepOut:
     return _out(session, [step])[0]
 
 
+@router.put("/{step_id}/draft")
+def edit_draft(step_id: int, body: DraftIn, session: SessionDep) -> StepOut:
+    """Keep the broker's own wording for an open step's draft, or drop it."""
+    step = session.get(NextStep, step_id)
+    if step is None:
+        raise HTTPException(404, f"There is no next step {step_id}.")
+    if step.draft is None:
+        raise HTTPException(409, "This step suggests no message, so there's no draft to edit.")
+    if step.status not in MOVES:
+        raise HTTPException(409, f"This step is already {step.status.value}.")
+    text = (body.text or "").strip()
+    if text and text != step.draft:
+        step.draft_edited, step.draft_edited_at = text, sim_now(session)
+    else:
+        step.draft_edited, step.draft_edited_at = None, None
+    session.commit()
+    return _out(session, [step])[0]
+
+
 def _out(session: Session, steps: list[NextStep]) -> list[StepOut]:
     deals = {
         d.id: d
@@ -165,6 +194,8 @@ def _out(session: Session, steps: list[NextStep]) -> list[StepOut]:
             buyer=BuyerRef(id=s.buyer_id, name=buyers[s.buyer_id]) if s.buyer_id else None,
             wording=s.wording,
             draft=s.draft,
+            draft_edited=s.draft_edited,
+            draft_edited_at=s.draft_edited_at,
             evidence=[EvidenceOut(**e) for e in s.evidence_json],
             status=s.status,
             dismiss_reason=s.dismiss_reason,

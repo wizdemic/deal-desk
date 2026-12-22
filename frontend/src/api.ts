@@ -273,7 +273,9 @@ export type Step = {
   deal: { slug: string; name: string };
   buyer: Person | null;
   wording: string;
-  draft: string | null; // a message to edit and send; null for R7 and R8
+  draft: string | null; // the suggested message; null for R7 and R8
+  draft_edited: string | null; // the broker's own words for it, once saved
+  draft_edited_at: string | null;
   evidence: { kind: "event" | "checklist_item" | "seller_blocker" | "touch"; id: number }[];
   status: StepStatus;
   dismiss_reason: DismissReason | null;

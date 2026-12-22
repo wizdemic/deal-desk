@@ -271,3 +271,36 @@ def test_a_rejected_change_leaves_the_step_as_it_was(client, step, db):
 def test_resolved_cannot_be_set_by_hand_and_unknown_steps_are_404(client, step):
     assert put(client, step.id, status="resolved").status_code == 422
     assert put(client, 999_999, status="accepted").status_code == 404
+
+
+# --- the broker's own words ---------------------------------------------------------------------
+
+
+def put_draft(client: TestClient, step_id: int, text: str | None):
+    return client.put(f"/api/steps/{step_id}/draft", json={"text": text})
+
+
+def test_an_edited_draft_is_kept_apart_and_survives_a_refresh(client, step, world, db):
+    body = put_draft(client, step.id, "  Hi Ava, churn is 2% a month.\n\nNigel  ").json()
+    assert body["draft_edited"] == "Hi Ava, churn is 2% a month.\n\nNigel"  # trimmed
+    assert body["draft_edited_at"].startswith("2027-01-18")
+    assert body["draft"].startswith("Hi Ava,\n\nThanks for your message")  # suggestion kept
+
+    world.set_now(NOW + timedelta(days=7))
+    assert sync(db) == {"refreshed": 1}  # the wording's hours moved on...
+    assert step.draft_edited == "Hi Ava, churn is 2% a month.\n\nNigel"  # ...the edit didn't
+
+
+def test_going_back_to_the_suggestion(client, step):
+    put_draft(client, step.id, "My words")
+    for back in (None, "   ", step.draft):  # nothing, blank, or the suggestion itself
+        body = put_draft(client, step.id, back).json()
+        assert (body["draft_edited"], body["draft_edited_at"]) == (None, None)
+        put_draft(client, step.id, "My words")
+
+
+def test_drafts_can_only_be_edited_on_open_steps_that_have_one(client, step, world, db):
+    put(client, step.id, status="done")
+    assert put_draft(client, step.id, "Too late").status_code == 409
+    assert put_draft(client, 999_999, "x").status_code == 404
+    assert put_draft(client, step.id, "x" * 10_001).status_code == 422

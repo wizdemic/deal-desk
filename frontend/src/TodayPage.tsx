@@ -111,7 +111,7 @@ function List(props: { title: string; steps: Step[]; empty: ReactNode }) {
                 </Anchor>
               </Text>
               <StepActions step={step} />
-              {step.draft && <Draft text={step.draft} />}
+              {step.draft && <Draft suggested={step.draft} step={step} />}
             </Stack>
           ))}
         </Stack>

@@ -4,7 +4,7 @@
 // Dealdesk drafts, the broker sends (principle 1): a draft is shown with a Copy button for
 // the broker to paste into their own channel, never sent from here.
 
-import { Badge, Button, CopyButton, Group, Menu, Paper, Text } from "@mantine/core";
+import { Badge, Button, CopyButton, Group, Menu, Paper, Text, Textarea } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -145,21 +145,57 @@ export function StepActions({ step }: { step: Step | undefined }) {
   );
 }
 
-/** A draft message, hidden until asked for, with a button to copy it. */
-export function Draft({ text }: { text: string }) {
+/**
+ * A draft message, hidden until asked for. The broker can put it in their own words right
+ * here ("my voice"), then copy it. With an open `step`, Save keeps their words on the step
+ * and "Back to suggested" drops them; without one (a lower-priority line), edits last only
+ * until the page is left.
+ */
+export function Draft({ suggested, step }: { suggested: string; step?: Step }) {
+  const queryClient = useQueryClient();
+  const clock = useClock();
   const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState<string | null>(null); // unsaved edits, if any
+  const save = useMutation({
+    mutationFn: (text: string | null) =>
+      api<Step>(`/steps/${step?.id}/draft`, { method: "PUT", body: { text } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["steps"] });
+      setTyped(null);
+    },
+  });
+
   if (!open) {
     return (
-      <Button size="compact-xs" variant="subtle" onClick={() => setOpen(true)}>
-        Show draft
-      </Button>
+      <Group gap="xs">
+        <Button size="compact-xs" variant="subtle" onClick={() => setOpen(true)}>
+          Show draft
+        </Button>
+        {step?.draft_edited && (
+          <Text size="xs" c="dimmed">
+            in your words
+          </Text>
+        )}
+      </Group>
     );
   }
+
+  const saved = step?.draft_edited ?? null;
+  const text = typed ?? saved ?? suggested;
+  const unsaved = typed !== null && typed !== (saved ?? suggested);
+  const ownWords = saved !== null || unsaved;
+
   return (
     <Paper withBorder p="sm" bg="gray.0">
-      <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-        {text}
-      </Text>
+      <Textarea
+        aria-label="Draft message"
+        autosize
+        minRows={4}
+        maxRows={20}
+        maxLength={10_000}
+        value={text}
+        onChange={(event) => setTyped(event.currentTarget.value)}
+      />
       <Group gap="xs" mt="xs">
         <CopyButton value={text}>
           {({ copied, copy }) => (
@@ -168,10 +204,45 @@ export function Draft({ text }: { text: string }) {
             </Button>
           )}
         </CopyButton>
+        {step && unsaved && (
+          <Button
+            size="compact-xs"
+            variant="default"
+            disabled={save.isPending}
+            onClick={() => save.mutate(typed)}
+          >
+            Save my words
+          </Button>
+        )}
+        {ownWords && (
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color="gray"
+            disabled={save.isPending}
+            onClick={() => (step && saved !== null ? save.mutate(null) : setTyped(null))}
+          >
+            Back to suggested
+          </Button>
+        )}
         <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setOpen(false)}>
           Hide
         </Button>
       </Group>
+      <Text size="xs" c="dimmed" mt={4}>
+        {!step
+          ? "Edits here aren't saved: this line has no open step."
+          : unsaved
+            ? "Not saved yet."
+            : saved !== null && step.draft_edited_at
+              ? `Your words, saved ${simDay(step.draft_edited_at, clock.data?.sim_now)}.`
+              : "Suggested from the template. Edit it before you copy, if you like."}
+      </Text>
+      {save.isError && (
+        <Text size="xs" c="red">
+          {save.error.message}
+        </Text>
+      )}
     </Paper>
   );
 }

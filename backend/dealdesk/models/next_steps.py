@@ -76,6 +76,7 @@ class NextStep(Base):
         CheckConstraint(
             "(status = 'snoozed') = (snooze_until IS NOT NULL)", name="snoozed_has_date"
         ),
+        CheckConstraint("(draft_edited IS NULL) = (draft_edited_at IS NULL)", name="edit_has_date"),
         # Don't propose the same rule + deal + buyer again while one is still open (SPEC F2).
         # Done, dismissed and resolved steps are closed.
         Index(
@@ -97,6 +98,10 @@ class NextStep(Base):
     buyer_id: Mapped[int | None] = mapped_column(ForeignKey("buyer.id"))
     wording: Mapped[str] = mapped_column(Text)
     draft: Mapped[str | None] = mapped_column(Text)  # some rules suggest no message
+    # The broker's own words for the draft. Kept apart from `draft`, which the sync
+    # re-renders from the template, so a refresh never overwrites what the broker wrote.
+    draft_edited: Mapped[str | None] = mapped_column(Text)
+    draft_edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # sim
     evidence_json: Mapped[list[dict]] = mapped_column(JSONB, default=list)  # [{kind, id}]
     status: Mapped[StepStatus] = mapped_column(
         str_enum(StepStatus, "status"), default=StepStatus.PROPOSED

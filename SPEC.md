@@ -203,7 +203,7 @@ Plain functions run on each message. Every match records the exact text that tri
 
 #### F0.9 Draft templates
 - Each rule that suggests outreach (R1, R2, R3, R4, R6) has a **Jinja template** with slots filled from the evidence (buyer name, deal, question topic, outstanding item, etc.).
-- Brokers can save **their own versions** ("my voice") per rule; their version replaces the default for them.
+- The firm's template gives the **suggested draft**. "My voice": the broker edits the message itself where it's shown, then copies it. Their words are saved on the step, kept apart from the suggestion (which the weekly sync re-renders), and they can go back to the suggestion at any time. Per-broker template versions (`DraftTemplate` with a broker) aren't built: brokers edit messages, not Jinja (decided 2026-12-22).
 - Drafts are copied to the clipboard or opened in the broker's own email/chat client (`mailto:` / share link). They are never sent by Dealdesk.
 
 ### F1. Campaign and copy tracker
@@ -418,7 +418,7 @@ Fact(id, buyer_id, kind[funds|financing|past_acquisition], value_json, status[cl
 Campaign(id, deal_id, type, name, copy_json?, segment_json?, hypothesis, expected_metric, expected_direction, started_at, ended_at, conclusion, conclusion_note)
 Touch(id, campaign_id, buyer_id, at, kind[sent|clicked|replied|self_reported])
 Qualification(buyer_id, deal_id?, tier, criteria_json, evidence_ids, rules_version, computed_at)   -- derived, recomputable
-NextStep(id, rule_id, rules_version, deal_id, buyer_id?, wording, draft, evidence_ids, status, dismiss_reason, snooze_until, created_at)
+NextStep(id, rule_id, rules_version, deal_id, buyer_id?, wording, draft, draft_edited?, draft_edited_at?, evidence_ids, status, dismiss_reason, snooze_until, created_at)
 DraftTemplate(id, rule_id, broker_id?, body_jinja, version)   -- broker_id null = default
 Digest(id, broker_id, sim_week, payload_json, rules_version, created_at)
 ConfidencePulse(broker_id, deal_id, sim_week, score)
