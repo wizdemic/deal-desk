@@ -62,7 +62,7 @@ The "old workflow" baseline uses a mock spreadsheet + CRM-notes export built fro
 The MVP is built as working slices, in this order. Each slice works end to end in the browser.
 
 **Slice 1: campaign tracker + weekly round-up (first working version)**
-- **F0 (part):** simulated clock, seed generator (writes events directly), shorthand quick-log, due-diligence checklists, draft templates, and a broker switcher in place of login
+- **F0 (part):** simulated clock, seed generator (writes events directly), quick-log (a short form since 2026-12-22; shorthand retired), due-diligence checklists, draft templates, and a broker switcher in place of login
 - **F1: Campaign and copy tracker**, in full
 - **F2: Weekly round-up and next steps**, with rules R1, R3, R5, R7 and R8 (see "F2 before F3 exists")
 - **M (part):** confidence pulse in the digest, manual benchmark sheet
@@ -96,7 +96,7 @@ The MVP is built as working slices, in this order. Each slice works end to end i
 | Exporting/uploading is itself a platform switch | Biases S2 (switching time) in Dealdesk's favour if ignored | Benchmark timings **include** export + upload time; stated in the write-up |
 | Data only as fresh as the last import | R1 ("buyers waiting on you") can be stale in real use; main real-world adoption risk | No effect in the simulation (sim clock); named as the first v2 priority |
 | Sync edge cases not exercised (auth, rate limits, paging, edits/deletes, missed webhooks) | Prototype doesn't prove integration robustness | One-page integration design note: `docs/integrations.md` |
-| Personal chat apps have no API for personal accounts | Can't be integrated even later | Structured capture (shorthand quick-log + chat export) is the **long-term** design for this channel, not a stopgap |
+| Personal chat apps have no API for personal accounts | Can't be integrated even later | Structured capture (the log form + chat export) is the **long-term** design for this channel, not a stopgap |
 
 **Integration-ready now (cheap):** every `Message` and `Event` stores `source_system` + `external_id` (email Message-ID, chat line hash, transcript cue id, CSV row key) with a unique index on `(source_system, external_id)`. Duplicate checks work per message, not just per file, so a future API sync is idempotent and won't create duplicates of imported data.
 
@@ -121,30 +121,31 @@ The MVP is built as working slices, in this order. Each slice works end to end i
 - You can't go back in time. To reset, re-seed.
 - Events entered by hand or imported are stamped with the current sim time unless the broker sets a past time.
 
-#### F0.3 Quick-log with shorthand
-A command bar opened from anywhere with `L`. It accepts **shorthand**, parsed by simple rules, with a live preview of the structured result before saving:
+#### F0.3 Logging form (quick-log)
+A **Log** dialog opened from anywhere with `L` (or the header's Log button). It's a short form, nothing to learn: brokers found the shorthand below unintuitive (decided 2026-12-22, after trying a shorthand-free text composer and this form side by side).
+
+| Field | Notes |
+|---|---|
+| Buyer | Search by name or company; the last option, "+ New buyer", creates one from what was typed (picking it is the confirmation). Refused if a buyer by that name exists |
+| Deal | Searchable; the broker's own deals first |
+| What happened | Note · Call · Message · Meeting · Question · NDA signed · Offer · Pass |
+| Direction | Call, message, meeting only: to / from buyer, starting at "to buyer". Others are the buyer's doing (inbound) |
+| About | Questions only: the diligence topic |
+| Amount | Offers only: `250k`, `1.2m` or `250000` |
+| Reason | Passes only: the pass reason |
+| Channel, campaign | Folded away. Channel defaults to `phone` for calls, `platform` otherwise; the campaign links a self-reported touch (F1) |
+| Note | Free text. Enter saves, Shift+Enter is a new line |
+
+- Rules (the server checks all of them, `POST /api/log`): a buyer or a deal, or both; NDA, offer and pass need both; a note needs text and has no direction or channel; a type's own field (topic, amount, reason) is required for it and refused on any other type.
+- Saved at the current sim time as the acting broker, with the form's version in the event payload.
+
+**Retired from the UI: shorthand.** The parser and `POST /api/quicklog` stay in the backend for now (removed in a later cleanup); they share the form's defaults. For reference:
 
 ```
-@daniel #acme-saas call in q:churn funds:400k-cash next:founder-call
+@daniel #acme-saas call in q:churn
 @priya #petco pass:valuation "too pricey at 4x"
 @sam #widgetco msg out via:whatsapp
 ```
-
-| Token | Meaning |
-|---|---|
-| `@name` | Buyer (typeahead; unknown → "create buyer?") |
-| `#deal` | Deal (typeahead on deal slug/alias) |
-| `call` / `msg` / `meeting` / `nda` / `offer:<amt>` / `pass:<reason>` | Event type (+ value) |
-| `in` / `out` | Direction (default: `out` for msg/call, `in` for nda/offer/pass) |
-| `via:<channel>` | `platform`, `email`, `whatsapp`, `phone`, `linkedin`, `other` (default `phone` for calls, `platform` otherwise) |
-| `q:<topic>` | Buyer asked a diligence question on a topic |
-| `funds:<amt>[-cash\|-loan\|-investor]` | Funds fact (status: *claimed*) |
-| `next:<slug>` | Creates a broker-owned next step |
-| `camp:<slug>` | Links to a campaign (F1) |
-| `"…"` | Free-text note |
-
-- Unknown tokens are kept as part of the note, never dropped. The preview highlights them.
-- A full form is still available for people who don't use shorthand (same fields).
 
 #### F0.4 File import + rule-based extraction
 - Supported: `.eml` / mbox email threads, chat export `.txt`, `.vtt` / `.txt` call transcripts, CSV (buyers, NDA list, listing-view counts, blast recipients).
@@ -197,7 +198,7 @@ Plain functions run on each message. Every match records the exact text that tri
   - *Content:* analytics access (24 mo), traffic sources split, revenue by affiliate/ad network, content production cost
   - *Agency:* client list + contract terms, client concentration, staff/contractor list, owner hours
 - Item states: `not_requested → requested → received → verified`, with dates.
-- An item that is `requested` with no `received` after N days is a **seller blocker** (feeds F2 and R3). Seller blockers can also be logged by hand with shorthand (`#deal blocker:"no 2024 P&L"`).
+- An item that is `requested` with no `received` after N days is a **seller blocker** (feeds F2 and R3). Seller blockers can also be logged by hand on the deal page.
 - A requested item or a blocker can name the **buyers waiting on it** (several per item). The round-up shows them next to the item, and next to each waiting buyer. Drafts to the seller count the buyers but never name them.
 - Why it matters: this turns the PRD's "brokers chase financials" problem into a visible, trackable list instead of a hidden one.
 
@@ -217,7 +218,7 @@ Plain functions run on each message. Every match records the exact text that tri
   - `external_post`: LinkedIn, newsletter, forum, group.
   - `direct_outreach`: a hand-picked set of 1:1 contacts.
 - **Hypothesis log:** creating a campaign or new copy version *requires* a short hypothesis: "Leading with 92% recurring revenue will lift buyer-initiated contacts from SaaS operators." Expected metric and direction are picked from a list.
-- **Touch:** an event that links a buyer to a campaign (blast recipient, clicked/replied, self-reported source, or `camp:` in quick-log).
+- **Touch:** an event that links a buyer to a campaign (blast recipient, clicked/replied, self-reported source, or a campaign picked in the log form).
 
 #### Funnel (per deal, per campaign or copy version)
 `NDA signed → Buyer-initiated contact → Call held → Offer/LOI`
@@ -289,7 +290,7 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
 
 #### Today view (home)
 - "Do now" queue: R1 items + accepted steps due today + review-queue count.
-- Quick-log bar always visible at the top.
+- Log button (and `L`) always in the header.
 - Links to: this week's digest, Deals, Buyers, Campaigns.
 
 ### F3. Buyer qualification
@@ -336,7 +337,7 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
 | Extraction | Money amount with no fund-context words | Ignored (avoids treating "$400k ARR" as funds) |
 | Extraction | Pass message with no keyword match | Reason `other` + review item to pick a reason |
 | Extraction | Extractor version changes | Old items keep their version; re-run per doc on request. No silent re-processing |
-| Quick-log | Unknown token or typo (`#acme-sas`) | Kept in the note, highlighted; typeahead suggests the closest deal/buyer |
+| Log form | A buyer who isn't in the list | Offered as "+ New buyer"; a name that already exists is refused, so one person never becomes two buyers |
 | Identity | Two buyers share a company email domain | Domain alone never triggers a suggestion |
 | Identity | Merge was wrong | Unmerge from the merge record |
 | Facts | Two conflicting claims (e.g. $200K vs $400K) | Both shown; the newer one is primary; conflict flag on the profile |
@@ -393,7 +394,7 @@ FastAPI (Pydantic v2) ──── Postgres 16 (SQLAlchemy 2 + Alembic, pg_trgm)
 - **Extractor routing:** config per input type, e.g. `{email: rules, chat: rules, transcript: rules}`. Switching transcripts to `llm` is a config change, made only if ADR-001's bar is met.
 - **Job queue:** a Postgres `jobs` table polled by a worker with `SELECT … FOR UPDATE SKIP LOCKED`. No Redis. Used for large imports and LLM runs. Jobs are idempotent: key = `(doc_hash, extractor_version)`.
 - **Stretch: LLMExtractor.** Ollama, a ~7–8B instruct model with JSON/structured output. Output validated with Pydantic, plus the **word-for-word quote check** (`matched_text` must appear in the source; otherwise → review). Every output stores `model`, `prompt_version`, `input_hash`, `latency_ms`. Results are cached by idempotency key.
-- **Frontend:** React + Vite + TypeScript, TanStack Query, React Router, a small component kit (e.g. shadcn/ui or Mantine), Recharts for funnels. The quick-log bar uses a tiny tokenizer shared by the API (the server is the source of truth; the client only previews).
+- **Frontend:** React + Vite + TypeScript, TanStack Query, React Router, a small component kit (e.g. shadcn/ui or Mantine), Recharts for funnels. The log form sends fields and the server checks them (the server is the source of truth).
 - **Local dev:** `docker compose up` → postgres, api, web (+ worker). Ollama on the host only when testing the stretch extractor.
 - **Demo deploy:** static frontend (e.g. Netlify/Vercel free tier) + API on a free-tier container host + hosted Postgres seeded from the generator. `DEMO_MODE=true`: read-only, **fully live** (rules need no LLM). If the LLM extractor is enabled for any input type, its results are pre-computed locally and served from cache. Plus a recorded walkthrough.
 
@@ -491,7 +492,7 @@ steps, and acting on a step changes what the next digest shows.
 - **Q2:** If the LLM stretch goes ahead, which local model? Benchmark 2–3 candidates on the golden set (accuracy vs latency on your machine) and record the choice in ADR-001.
 - **Q3:** Everything is shared firm-wide. For the case study, write up what you'd change for a real deployment (PDPA consent, retention, access logs).
 - ~~**Q4:**~~ **Decided:** Nigel records the old-workflow confidence baseline (1–5 per deal, same wording as the pulse) in `docs/baseline.md` **before** simulated week 1, so hindsight doesn't skew it.
-- **Q5:** Is shorthand quick-log natural for real brokers, or only for power users? Test with 1–2 broker friends if possible; keep the form as a fallback either way.
+- ~~**Q5:**~~ **Decided 2026-12-22:** shorthand wasn't natural for brokers; the form is the way to log (F0.3). Still worth testing the form with 1–2 broker friends.
 
 ---
 
@@ -516,7 +517,7 @@ Each concept is a real implementation decision with a tradeoff tied to a product
 | # | Concept | Where it shows up | Tradeoff to weigh | PM skill shown |
 |---|---|---|---|---|
 | 1 | **Rules vs LLM per input type, decided by evaluation** | `Extractor` interface, eval harness, ADR-001 | Recall gained vs precision, latency, cost, trust risk and maintenance; is the gain worth it *for this input type*? | **Deciding whether an AI feature earns its place**, with a pre-set bar instead of hype |
-| 2 | **Structured capture vs inference** | Shorthand quick-log, buy-box form, DD checklists vs extraction | Data-entry effort for the broker vs accuracy and trust; where does each belong? | **Designing for user effort**: moving work to the cheapest reliable point |
+| 2 | **Structured capture vs inference** | Log form (shorthand tried and retired), buy-box form, DD checklists vs extraction | Data-entry effort for the broker vs accuracy and trust; where does each belong? | **Designing for user effort**: moving work to the cheapest reliable point |
 | 3 | **Event sourcing / append-only log** vs CRUD tables | `Event` table; metrics derived from it | Auditability, and the ability to redefine metrics after the fact, vs query complexity and slower reads | **Metric design**: you can change the definition of "buyer-initiated" and recompute history honestly |
 | 4 | **Entity resolution: precision vs recall** | Duplicate-buyer suggestions | A false merge (mixing two buyers' funds data, harming trust) vs a missed merge (split history). Pick the threshold by the *cost of each error*, measured on the seeded duplicates | **Choosing thresholds by business cost**, not by accuracy alone |
 | 5 | **Small-sample inference** (Wilson intervals, or a Beta-Binomial Bayesian view) | Copy before/after | Showing "inconclusive" honestly vs giving brokers the clear answer they want; risk of false wins pushing bad copy | **Experimentation literacy**: knowing when *not* to call a result |

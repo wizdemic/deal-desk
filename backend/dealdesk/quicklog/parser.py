@@ -208,10 +208,22 @@ def _fill_defaults(result: Parsed) -> None:
             result.problems.append("A note has no direction or channel.")
         return
     if result.direction is None:
-        outbound = result.type in OUTBOUND_BY_DEFAULT
-        result.direction = Direction.OUTBOUND if outbound else Direction.INBOUND
+        result.direction = default_direction(result.type)
     if result.channel is None:
-        result.channel = Channel.PHONE if result.type is EventType.CALL else Channel.PLATFORM
+        result.channel = default_channel(result.type)
+
+
+def default_direction(type_: EventType) -> Direction:
+    """Who acted when it isn't said: the broker for calls, messages and meetings, else the buyer.
+
+    Shared with the log form, so shorthand and form entries can't drift apart.
+    """
+    return Direction.OUTBOUND if type_ in OUTBOUND_BY_DEFAULT else Direction.INBOUND
+
+
+def default_channel(type_: EventType) -> Channel:
+    """How it happened when it isn't said: by phone for calls, on the platform otherwise."""
+    return Channel.PHONE if type_ is EventType.CALL else Channel.PLATFORM
 
 
 EVENT_LABELS = {

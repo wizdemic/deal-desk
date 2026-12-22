@@ -146,6 +146,33 @@ export type QuickLogPreview = {
 
 export type QuickLogSaved = { event_id: number; buyer: Person | null; created_buyer: boolean };
 
+// The log form (POST /log): what happened, as picked. A left-out direction or channel takes the
+// type's default on the server (the shorthand's defaults).
+export type LogType =
+  | "note"
+  | "call"
+  | "message"
+  | "meeting"
+  | "diligence_question"
+  | "nda_signed"
+  | "offer"
+  | "pass";
+export type Channel = "platform" | "email" | "whatsapp" | "phone" | "linkedin" | "other";
+export type LogInput = {
+  type: LogType;
+  buyer_id?: number;
+  new_buyer?: string; // a buyer to create, by name, instead of buyer_id
+  deal?: string; // slug
+  direction?: "inbound" | "outbound";
+  channel?: Channel;
+  topic?: string; // questions
+  amount?: number; // offers, whole dollars
+  pass_reason?: string; // passes
+  campaign_id?: number;
+  note?: string;
+};
+export type LogSaved = QuickLogSaved; // the same reply as the shorthand's
+
 export type BuyerOption = { id: number; name: string; company: string | null }; // GET /buyers
 
 // --- F1 campaign tracker (backend/dealdesk/api/tracker.py) ---

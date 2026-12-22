@@ -69,7 +69,7 @@ def save_entry(
     )
     session.add(event)
     if resolved.campaign and buyer_id is not None:
-        _self_reported_touch(session, resolved.campaign.id, buyer_id, now)
+        self_reported_touch(session, resolved.campaign.id, buyer_id, now)
     session.flush()
     return Saved(event=event, new_buyer=new_buyer)
 
@@ -84,8 +84,11 @@ def _create_buyer(session: Session, handle: str, broker: Broker, now: datetime) 
     return buyer
 
 
-def _self_reported_touch(session: Session, campaign_id: int, buyer_id: int, now: datetime) -> None:
-    """`camp:` means "this buyer says the campaign reached them"; record it once per buyer."""
+def self_reported_touch(session: Session, campaign_id: int, buyer_id: int, now: datetime) -> None:
+    """A campaign on an entry means "this buyer says it reached them"; record it once per buyer.
+
+    Used by both the shorthand (`camp:`) and the log form.
+    """
     exists = session.scalar(
         select(Touch.id).where(
             Touch.campaign_id == campaign_id,

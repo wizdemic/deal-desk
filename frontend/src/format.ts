@@ -3,10 +3,12 @@
 import type {
   BlockerKind,
   CampaignType,
+  Channel,
   ChecklistStatus,
   Conclusion,
   DismissReason,
   FunnelMetric,
+  LogType,
   RuleId,
   StepStatus,
 } from "./api";
@@ -143,6 +145,27 @@ export const CONCLUSIONS: Record<Conclusion, { label: string; color: string }> =
   not_supported: { label: "Not supported", color: "red" },
   inconclusive: { label: "Inconclusive", color: "gray" },
 };
+
+export const CHANNELS: Record<Channel, string> = {
+  platform: "Platform",
+  email: "Email",
+  whatsapp: "WhatsApp",
+  phone: "Phone",
+  linkedin: "LinkedIn",
+  other: "Other",
+};
+
+// The log form's type buttons, in the order brokers meet them in a deal.
+export const LOG_TYPES: { value: LogType; label: string }[] = [
+  { value: "note", label: "Note" },
+  { value: "call", label: "Call" },
+  { value: "message", label: "Message" },
+  { value: "meeting", label: "Meeting" },
+  { value: "diligence_question", label: "Question" },
+  { value: "nda_signed", label: "NDA signed" },
+  { value: "offer", label: "Offer" },
+  { value: "pass", label: "Pass" },
+];
 
 export const PASS_REASONS: Record<string, string> = {
   valuation: "valuation",
