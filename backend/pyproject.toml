@@ -11,6 +11,9 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.4",
     "jinja2>=3.1.6",
+    # Reading dates in messages (SPEC F0.5). Held to 1.5.x: a new minor version can read a
+    # phrase differently, and the golden scenarios should change only when we choose.
+    "dateparser>=1.5.1,<1.6",
 ]
 
 [project.optional-dependencies]
