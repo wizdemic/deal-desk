@@ -47,7 +47,7 @@ def sync(session: Session) -> Counter[str]:
     # the clock: two syncs at once would both try to create the same step.
     now = get_clock(session, for_update=True).sim_now
     triggers = evaluate(load_snapshot(session, now))
-    names = _Names(session, triggers)
+    names = Names(session, triggers)
 
     steps = session.scalars(select(NextStep).order_by(NextStep.id)).all()
     open_steps: dict[Key, NextStep] = {_key(s): s for s in steps if s.status in OPEN}
@@ -118,8 +118,8 @@ def _set_status(step: NextStep, status: StepStatus, now: datetime) -> None:
     step.status_changed_at = now
 
 
-class _Names:
-    """The names templates need, loaded once per sync for every trigger."""
+class Names:
+    """The names templates need, loaded once for a batch of triggers (also used by digest.py)."""
 
     def __init__(self, session: Session, triggers: Iterable[Trigger]) -> None:
         triggers = list(triggers)

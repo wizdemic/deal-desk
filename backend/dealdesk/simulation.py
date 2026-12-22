@@ -14,7 +14,8 @@ from enum import StrEnum
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
-from dealdesk.clock import advance_to
+from dealdesk.clock import advance_to, get_clock
+from dealdesk.digest import generate as generate_digests
 from dealdesk.models import (
     Campaign,
     ChecklistItem,
@@ -42,14 +43,27 @@ class AdvanceResult:
     clock: SimClock
     released: Counter[str] = field(default_factory=Counter)  # timeline kind -> items applied
     steps: Counter[str] = field(default_factory=Counter)  # next steps created, resolved...
+    digests: int = 0  # weekly digests frozen, one per broker per week
 
 
 def advance_week(session: Session, week: int) -> AdvanceResult:
-    """Advance the clock to `week`, apply every scripted item due before the new 'now', then
-    bring the next steps up to date with what was released (F2)."""
-    clock = advance_to(session, week)
-    released = release_due(session, clock.sim_now)
-    return AdvanceResult(clock=clock, released=released, steps=sync_steps(session))
+    """Advance the clock to `week` one week at a time. After each week: apply the scripted
+    items due before the new 'now', bring the next steps up to date, and freeze every
+    broker's digest for the week that just ended (F2).
+
+    Going a week at a time means jumping from week 2 to 5 still gives weeks 3 and 4 their
+    own digests, each built from what had arrived by then.
+    """
+    clock = get_clock(session, for_update=True)
+    if week <= clock.current_week:
+        advance_to(session, week)  # refuses, with the clock's own explanation
+    result = AdvanceResult(clock=clock)
+    for w in range(clock.current_week + 1, week + 1):
+        advance_to(session, w)
+        result.released += release_due(session, clock.sim_now)
+        result.steps += sync_steps(session)
+        result.digests += generate_digests(session, w, clock.sim_now)
+    return result
 
 
 def release_due(session: Session, until: datetime) -> Counter[str]:

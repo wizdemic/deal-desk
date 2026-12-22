@@ -21,6 +21,7 @@ class ClockOut(BaseModel):
 class AdvanceOut(ClockOut):
     released: dict[str, int]  # how many scripted changes of each kind were applied
     steps: dict[str, int]  # next steps created, refreshed, woken, resolved and done
+    digests: int  # weekly digests frozen, one per broker per week that ended
 
 
 class AdvanceIn(BaseModel):
@@ -49,4 +50,5 @@ def advance_clock(body: AdvanceIn, session: SessionDep) -> AdvanceOut:
         sim_now=result.clock.sim_now,
         released=dict(result.released),
         steps=dict(result.steps),
+        digests=result.digests,
     )
