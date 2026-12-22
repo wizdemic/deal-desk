@@ -100,10 +100,17 @@ export function BuyerPicker(props: {
   );
 }
 
-/** Buyers with a word of their name or company starting with what was typed; all if nothing. */
+/**
+ * Buyers for whom every typed word starts a word of their name or company, in any order:
+ * "aisha g", "galloway" and "aisha harbour" all find Aisha Galloway of Harbour Capital.
+ * All buyers when nothing is typed.
+ */
 function matchBuyers(buyers: BuyerOption[], typed: string): BuyerOption[] {
-  const query = typed.toLowerCase();
-  const starts = (text: string | null) =>
-    (text ?? "").toLowerCase().split(/\s+/).some((word) => word.startsWith(query));
-  return query ? buyers.filter((b) => starts(b.name) || starts(b.company)).slice(0, 8) : buyers;
+  const typedWords = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  if (typedWords.length === 0) return buyers;
+  const matches = (b: BuyerOption) => {
+    const words = `${b.name} ${b.company ?? ""}`.toLowerCase().split(/\s+/);
+    return typedWords.every((t) => words.some((word) => word.startsWith(t)));
+  };
+  return buyers.filter(matches).slice(0, 8);
 }
