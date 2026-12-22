@@ -70,7 +70,8 @@ def reply_channel_requests(message: InputMessage, ctx: DealContext) -> list[Prop
         address = m.group()
     elif channel is Channel.WHATSAPP and (m := _PHONE.search(text)):
         digits = re.sub(r"\D", "", m.group())
-        address = digits if len(digits) >= 7 else None
+        plus = "+" if m.group().startswith("+") else ""  # the country code, when written
+        address = plus + digits if len(digits) >= 7 else None
     payload = {"channel": channel.value, "address": address}
     sentence = sentence_of(text, phrase).text
     return [propose(ItemKind.REPLY_CHANNEL_REQUEST, payload, sentence, message)]

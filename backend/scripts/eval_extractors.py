@@ -4,9 +4,10 @@
     python scripts/eval_extractors.py --set dev         # one set
     python scripts/eval_extractors.py --no-save         # print only
 
-The report goes to docs/eval/YYYY-MM-DD-<extractor>.md (today's real date: it records when the
-evaluation ran, which has nothing to do with the sim clock). Running it twice in a day replaces
-that day's report. The held-out set is reported as numbers only.
+The report goes to docs/eval/YYYY-MM-DD-<extractor version>.md, e.g. 2026-12-23-rules.v2.md
+(today's real date: it records when the evaluation ran, which has nothing to do with the sim
+clock). Running the same version twice in a day replaces that report; a new version gets its
+own, so before and after stay side by side. The held-out set is reported as numbers only.
 """
 
 import argparse
@@ -44,7 +45,7 @@ def main() -> int:
     print(report)
     if not args.no_save:
         REPORTS.mkdir(parents=True, exist_ok=True)
-        path = REPORTS / f"{date.today().isoformat()}-{args.extractor}.md"
+        path = REPORTS / f"{date.today().isoformat()}-{extractor.version}.md"
         path.write_text(report, encoding="utf-8")
         print(f"Saved to {path}")
     return 0

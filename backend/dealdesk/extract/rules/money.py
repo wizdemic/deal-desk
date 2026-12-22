@@ -53,6 +53,11 @@ FUND_WORDS = {
     "proof": ("proof of funds", "pof", "funds", "capital", "war chest", "dry powder"),
 }
 _FINANCING_OF = {word: kind for kind, words in FUND_WORDS.items() for word in words}
+# A fund word ruled out rather than claimed: "no outside financing needed", "without a loan".
+_NEGATED = re.compile(
+    r"\b(?:no|not|without|don't need|do not need|no need for)\s+(?:\w+\s+){0,2}$",
+    re.IGNORECASE,
+)
 
 # Words right after an amount that make it a measure of the business, not the buyer's money.
 _BUSINESS_MEASURE = re.compile(
@@ -98,9 +103,10 @@ def funds(message: InputMessage, ctx: DealContext) -> list[ProposedItem]:
     if message.role != "buyer":
         return []
     text = message.text
+    claimed = _without_ruled_out(text)  # "no outside financing" blanked out, same length
     items = []
     for money in _buyer_money(text):
-        fund = near_in_sentence(text, money, tuple(_FINANCING_OF))
+        fund = near_in_sentence(claimed, money, tuple(_FINANCING_OF))
         if fund is None:
             continue
         offer = near_in_sentence(text, money, OFFER_WORDS)
@@ -108,7 +114,7 @@ def funds(message: InputMessage, ctx: DealContext) -> list[ProposedItem]:
             continue  # "we'll offer $230k cash": the amount is the offer
         kinds = {
             _FINANCING_OF[f.text.lower()]
-            for f in find_phrases(text, tuple(_FINANCING_OF))
+            for f in find_phrases(claimed, tuple(_FINANCING_OF))
             if _FINANCING_OF[f.text.lower()] != "proof"
         }
         financing = kinds.pop() if len(kinds) == 1 else ("mixed" if kinds else None)
@@ -130,3 +136,12 @@ def _buyer_money(text: str) -> list[Money]:
 
 def _distance(a: Found, b: Found) -> int:
     return min(abs(a.start - b.end), abs(b.start - a.end))
+
+
+def _without_ruled_out(text: str) -> str:
+    """The text with each ruled-out fund word ("no outside financing") replaced by spaces, so
+    it's never the nearest fund word or a financing type, and positions stay the same."""
+    for word in find_phrases(text, tuple(_FINANCING_OF)):
+        if _NEGATED.search(text[max(0, word.start - 40) : word.start]):
+            text = text[: word.start] + " " * (word.end - word.start) + text[word.end :]
+    return text

@@ -1,7 +1,8 @@
 """Passes (SPEC F0.5): a buyer stepping back from a deal, and why.
 
 A pass needs a clear pass phrase ("we'll pass", "not for us", "going to step back"). "Pass"
-on its own isn't one ("can you pass this to the seller?"), and neither is "I'll pass it on".
+on its own isn't one ("can you pass this to the seller?"), and neither is "I'll pass it on" or
+"I'll pass this to my partner".
 
 The reason comes from keyword scoring against the pass-reason taxonomy, over the whole message
 minus the pass phrase itself: each reason's words found count one point each. A clear winner
@@ -52,8 +53,11 @@ PASS_PHRASES = (
     "not interested anymore",
     "not interested any more",
 )
-# "pass" phrases that hand something on instead: "I'll pass it on", "I'll pass that along".
-NOT_A_PASS = ("pass it on", "pass that on", "pass this on", "pass it along", "pass that along")
+# "pass" phrases that hand something on instead: "I'll pass it on", "I'll pass this to my partner".
+NOT_A_PASS = (
+    "pass it on", "pass that on", "pass this on", "pass it along", "pass that along",
+    "pass it to", "pass this to", "pass that to", "pass them to", "pass these to",
+)  # fmt: skip
 
 REASON_WORDS: dict[PassReason, tuple[str, ...]] = {
     PassReason.VALUATION: (
@@ -67,6 +71,9 @@ REASON_WORDS: dict[PassReason, tuple[str, ...]] = {
     PassReason.CUSTOMER_CONCENTRATION: (
         "concentration", "one customer", "one client", "single customer", "single client",
         "biggest client", "biggest customer", "top customer", "top client",
+        "too much of the revenue", "too much revenue", "most of the revenue", "two customers",
+        "two clients", "two accounts", "few customers", "few clients", "few accounts",
+        "wholesale accounts", "key accounts",
     ),
     PassReason.SUPPLIER_DEPENDENCE: (
         "supplier", "suppliers", "manufacturer", "single source", "vendor",

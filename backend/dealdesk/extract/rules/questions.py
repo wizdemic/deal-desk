@@ -23,7 +23,16 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "seo": ("seo", "rankings", "backlinks", "organic traffic"),
     "conversion": ("conversion", "conversion rate", "conversions"),
     "inventory": ("inventory", "stock", "sku", "skus"),
-    "supplier": ("supplier", "suppliers", "manufacturer", "manufacturers", "vendor"),
+    "supplier": (
+        "supplier",
+        "suppliers",
+        "supplies",
+        "supplied",
+        "sourcing",
+        "manufacturer",
+        "manufacturers",
+        "vendor",
+    ),
     "refunds": ("refund", "refunds", "returns", "chargebacks", "chargeback"),
     "customers": ("customers", "customer", "clients", "client", "concentration"),
     "owner hours": ("owner hours", "hours a week", "hours per week", "time commitment"),
@@ -57,6 +66,14 @@ ASKING = (
     "are there",
     "i'd like to see",
     "i would like to see",
+    "i'd like to understand",
+    "i would like to understand",
+    "i'd like to know",
+    "i would like to know",
+    "i'd love to understand",
+    "i'd love to know",
+    "i'm keen to understand",
+    "help me understand",
 )
 
 

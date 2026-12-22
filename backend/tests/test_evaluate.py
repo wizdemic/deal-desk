@@ -139,3 +139,15 @@ def test_rule_precision_on_the_held_out_set():
             f"{channel}: precision {precision:.2f} "
             f"({tally.hits} hits of {tally.proposed} proposed); bar is {PRECISION_BAR}"
         )
+
+
+def test_rule_precision_on_the_dev_set():
+    """A floor under tuning: the dev set flatters the rules (they were tuned on it), but a
+    change that drops even its precision below the bar has broken something."""
+    result = evaluate(RuleExtractor(), load_set(GOLDEN / "dev"), "dev")
+    for channel in result.channels():
+        tally = result.tally(channel=channel)
+        assert tally.precision is not None and tally.precision >= PRECISION_BAR, (
+            channel,
+            tally.precision,
+        )

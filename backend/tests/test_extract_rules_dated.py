@@ -176,7 +176,7 @@ def test_each_promise_sentence_is_one_item():
     ("text", "channel", "address"),
     [
         ("Can you email me the P&L at sam.okoro@example.com?", "email", "sam.okoro@example.com"),
-        ("Easier to WhatsApp me on +65 9123 4567.", "whatsapp", "6591234567"),
+        ("Easier to WhatsApp me on +65 9123 4567.", "whatsapp", "+6591234567"),
         ("Email is better for me, thanks.", "email", None),
         ("Let's keep it here on the platform.", "platform", None),
     ],
@@ -273,3 +273,28 @@ def test_the_rule_extractor_runs_all_detectors_in_order():
         ("line 3", ItemKind.DOCUMENT),
     ]
     assert not any(i.needs_review for i in found)
+
+
+# --- v2: what the dev golden set showed was missing (rules.v2) -------------------------------
+
+
+def test_v2_a_broker_walking_someone_through_is_a_promise():
+    (item,) = promises(said("I'll walk you through it on a call tomorrow.", "broker"), CTX)
+    assert (item.kind, item.payload["due"]) == (ItemKind.BROKER_PROMISE, "2027-01-13")
+
+
+def test_v2_something_to_follow_by_a_date_is_a_promise():
+    text = "We'd like to offer $1.05M, with an LOI to follow by end of week."
+    (item,) = promises(said(text), CTX)
+    assert (item.kind, item.payload) == (
+        ItemKind.BUYER_PROMISE,
+        {"what": "an LOI", "due": "2027-01-15"},
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "role"),
+    [("Details to follow.", "broker"), ("The steps to follow are simple.", "buyer")],
+)
+def test_v2_to_follow_without_a_date_is_not(text, role):
+    assert promises(said(text, role), CTX) == []

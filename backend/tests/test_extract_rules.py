@@ -296,3 +296,70 @@ def test_one_message_can_hold_several_items_each_quoted():
     ]
     assert all(i.matched_text in text for i in found)
     assert [i.payload.get("amount") for i in found] == [None, 420_000, 600_000, None]
+
+
+# --- v2: what the dev golden set showed was missing or wrong (rules.v2) ----------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "topic"),
+    [
+        ("Who supplies the wax and the jars?", "supplier"),
+        ("I'd like to understand the traffic drop in October.", "traffic"),
+        ("Help me understand the churn numbers.", "churn"),
+    ],
+)
+def test_v2_questions(text, topic):
+    (item,) = diligence_questions(said(text), CTX)
+    assert item.payload["topic"] == topic
+
+
+def test_v2_wanting_to_know_only_counts_as_the_opening():
+    assert diligence_questions(said("Thanks, I'd like to understand churn better."), CTX) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["I'll pass this to my business partner tonight.", "We'll pass them to our accountant."],
+)
+def test_v2_passing_something_to_someone_is_not_a_pass(text):
+    assert passes(said(text), CTX) == []
+
+
+def test_v2_revenue_from_a_few_accounts_is_concentration():
+    text = "Too much of the revenue comes from two wholesale accounts for us, so we'll pass."
+    (item,) = passes(said(text), CTX)
+    assert item.payload["reason"] == "customer_concentration"
+
+
+@pytest.mark.parametrize(
+    ("text", "amount", "financing"),
+    [
+        (
+            "We have $1.2M available from our fund, no outside financing needed.",
+            1_200_000,
+            "investor",
+        ),
+        ("We'd buy without a loan: $400k in savings.", 400_000, "cash"),
+    ],
+)
+def test_v2_a_fund_word_ruled_out_is_not_claimed(text, amount, financing):
+    (item,) = funds(said(text), CTX)
+    assert item.payload == {"amount": amount, "financing_type": financing}
+
+
+def test_v2_an_amount_next_to_a_ruled_out_fund_word_is_not_funds():
+    assert funds(said("We'd need no financing for $300k."), CTX) == []
+
+
+def test_v2_buying_a_business_is_a_past_acquisition():
+    text = "We bought a scheduling tool in 2024 and ran it for two years."
+    (item,) = past_acquisitions(said(text), CTX)
+    assert (item.matched_text, item.needs_review) == (text, True)
+
+
+@pytest.mark.parametrize(
+    "text", ["We bought ads on two networks last year.", "We bought it. The business is great."]
+)
+def test_v2_buying_something_else_is_not(text):
+    assert past_acquisitions(said(text), CTX) == []

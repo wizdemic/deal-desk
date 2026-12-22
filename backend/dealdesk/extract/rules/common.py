@@ -2,7 +2,7 @@
 
 from dealdesk.extract.items import InputMessage, ItemKind, ProposedItem
 
-VERSION = "rules.v1"
+VERSION = "rules.v2"  # v2: tuned on the dev golden set (2026-12-23)
 
 
 def propose(
