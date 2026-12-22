@@ -101,7 +101,7 @@ The MVP is built as working slices, in this order. Each slice works end to end i
 |---|---|---|---|---|
 | Marketplace chat ("the platform") | **Simulated**: a separate dev app (F0.10) | Webhook per message, plus catch-up polling | Sent through the platform's API | A real firm would connect its own system: low–medium effort |
 | Email | **Real**: Gmail, a test mailbox (F0.10) | OAuth, read-only scope, incremental sync | Sent from the broker's mailbox, in the buyer's thread | Testing mode only (≤100 named test users); production needs the provider's security review; test sign-ins may expire weekly |
-| Personal chat app (WhatsApp) | **File**: chat export `.txt` (F0.4) | Upload | Hand-off link: opens the chat with the text filled in; the broker presses send | No API for personal accounts; only as fresh as the last export |
+| Personal chat app (WhatsApp) | **File**: chat export `.txt` (F0.4) | Upload | Hand-off link: opens the chat with the text filled in; the broker presses send | No API for personal accounts; only as fresh as the last export; 1:1 chats only, exported without media |
 | Video call transcripts | **Simulated**: `.vtt` files delivered like a platform's "transcript ready" webhook (F4) | Webhook with the file, or upload | Follow-ups go to the buyer's reply channel | Real platforms need paid plans |
 | Email files, CSV | **File** (F0.4) | Upload | n/a | |
 
@@ -169,11 +169,19 @@ A **Log** dialog opened from anywhere with `L` (or the header's Log button). It'
      - Chat export: one line regex `^\[?(date),? (time)\]? ?-? ?(name): (text)$`, covering both phone formats (`22/12/2026, 14:05 - Dana: …` and `[22/12/2026, 14:05:12] Dana: …`); lines that don't match continue the previous message. Attachment markers (`<Media omitted>`, `<attached: file>`, `file (file attached)`) become attachment placeholders with the file name.
      - Transcript: `webvtt-py` for cues; speaker from `<v Name>` tags or a `Name:` prefix.
      - CSV: column mapping screen (remembered per file layout).
-  4. **Match senders to buyers, sellers and brokers** through `BuyerIdentity` (platform account, email, phone, chat name) and the seller's email or phone. Unmatched → review queue.
+  4. **Match senders to buyers, sellers and brokers** through `BuyerIdentity` (platform account, email, phone, chat name) and the seller's email or phone. Unmatched → review queue. (File imports ask first, in the preview: see "Chat export import" below.)
   4a. **Attachments** are stored as `SourceDocument`s linked to their message (file only, never parsed in slice 2), so the extractor can match their names (F0.5).
   5. **Run the `Extractor`** over the messages → `ProposedItem`s, each with its **matched text** and `line_ref`.
   6. Show the import result screen: proposed events and facts, grouped, accepted in bulk with one click. Items that are ambiguous or failed a check go to the **Review queue**.
 - Small files are processed within the request. Imports over ~2 MB, or LLM runs (stretch), go through the job queue (§8).
+
+**Chat export import (built in slice 2, step 1).** From a deal's page, "Import chat":
+- **Preview first, nothing written.** The broker picks the `.txt`; Dealdesk shows the message count, the date range, how many are new (an earlier, overlapping export may hold the rest), how many are dated after the sim's now, and any unreadable lines. If every date reads both ways (03/04), it asks "day or month first?" once and reads the file again. The same file again (by hash) says where and when it went, and importing changes nothing.
+- **The broker says who each sender is:** you, a buyer (an existing one, or a new one by name), not a buyer, or decide later. Dealdesk fills in what it knows: "you" when the sender is the broker's full or first name, a buyer only when exactly one current buyer has that phone number (digits only), chat name or name. Two candidates are a guess, so no suggestion. Each answer is remembered as a `BuyerIdentity` (`phone` or `chat`), so the next export of the chat matches by itself.
+- **1:1 chats only.** With two buyers in one chat, a reply has no single recipient (F0.11), so a file with more than one buyer is refused; the others can be marked "not a buyer". Sellers are "not a buyer" until `Seller` identities exist.
+- **What's written:** the `SourceDocument`; every new `Message` as written in the file (a `line_ref`, the sender's label, `external_id` = a hash of sender, time, text and attachment); and one `message` event per message from the broker or the buyer, on WhatsApp, outbound or inbound, at the time it was sent. Events store the parser and importer versions (`chat_export.v1`, `chat_import.v1`). Imported inbound messages count like any other: an unanswered one can raise R1.
+- **What goes to review (F0.6):** a sender left for later (their messages and yours wait, with no events, until answered), messages dated after the sim's now (file times are read as sim time, UTC), and unreadable lines (the file is kept as it was).
+- **Limits for now:** `.txt` only (a `.zip` export with media comes with attachments, step 2), 2 MB (sent as base64 in JSON, so no form-upload dependency), no extraction yet: questions, promises and passes are detected once the extractor lands (step 2).
 
 #### F0.5 Rule extractor (default `Extractor`)
 Plain functions run on each message. Every match records the exact text that triggered it.
@@ -200,6 +208,11 @@ Plain functions run on each message. Every match records the exact text that tri
 - Lists: unmatched senders, unparseable lines/files, pass messages with no reason match, past-acquisition claims, conflicting facts, possible duplicate buyers, and (stretch) LLM items that fail validation or the quote check.
 - Actions per item: accept, edit + accept, reject, re-run with a newer extractor version.
 - The badge count appears in the nav. Items never expire.
+- **Built in slice 2, step 1** (chat imports), three kinds, each with its own answer:
+  - *Who is this sender?* Shows their first messages. Answer: a buyer (existing or new), or not a buyer. Answering makes the waiting events for both sides of the chat.
+  - *Messages dated after now.* Keep them once the clock has passed the latest (then they become events), or drop them (they stay stored, with no events).
+  - *Lines that couldn't be read.* Dismiss once looked at.
+- Every answer records who gave it, when (sim time) and what it was. A closed item can't be answered again. The list shows the acting broker's deals, or the firm's; the count shows in the header and on Today.
 
 #### F0.7 Duplicate-buyer suggestions (entity resolution)
 - Each buyer has several `BuyerIdentity` rows (platform account, emails, phones, chat handles, names).
@@ -346,7 +359,7 @@ The round-up is a **review, not a to-do list**: each thing appears once, as one 
 - **The work list:** every open step, suggested or taken on, in three groups: buyers waiting (R1; call follow-ups, R9, in slice 2), chase the seller (R3, R5), other suggestions. Taken-on steps first, then the longest wait. Snoozed steps stay out until their date.
 - One compact row per step: who and what, the deal, days waited (orange after 14), and one main action: **Reply** or **Write to seller** opens the draft under the row (a `[placeholder]` is selected, and Copy warns while one is left); otherwise **I'll do it**. Then **Done**, and a "⋯" menu for snooze and dismiss.
 - A summary line counts each group; with nothing open it says "Nothing needs you right now."
-- The review-queue count joins in slice 2. Log button (and `L`) always in the header.
+- When imports left something to review, a line under the summary gives the count and links to the queue. Log button (and `L`) always in the header.
 
 ### F3. Buyer qualification
 
@@ -416,7 +429,11 @@ A prose summary, and better recall on speech, are the expected use for the LLM e
 | Import | Multi-line messages / attachments ("<Media omitted>") | Continuation lines are joined to the previous message; attachments are logged as placeholders |
 | Import | Email thread with quoted replies | Quoted text stripped so events aren't counted twice |
 | Import | Transcript without speaker labels | Whole file goes to review: "assign speakers"; no extraction until assigned |
-| Import | Sender not matched to any buyer | Review queue with "create buyer" or "link to existing" |
+| Import | Sender not matched to any buyer | Asked in the preview: an existing buyer, a new buyer, not a buyer, or decide later (review queue) |
+| Import | The same chat exported again later, overlapping the first | Only messages not already stored are added (per-message external id) |
+| Import | Group chat (two or more buyers) | Refused for now: 1:1 chats only; the other senders can be marked "not a buyer" |
+| Import | Messages dated after the sim's now | Stored, held in review; they become events only once the clock has passed them |
+| Import | Chat export with media (`.zip`) | Not yet: export without media; attachments arrive in step 2 |
 | Import | Message mentions 2 deals | Events go to the deal picked at upload; mentions of another deal's slug are flagged for review |
 | Extraction | Money amount with no fund-context words | Ignored (avoids treating "$400k ARR" as funds) |
 | Extraction | Pass message with no keyword match | Reason `other` + review item to pick a reason |
@@ -512,6 +529,8 @@ Buyer(id, display_name, company, buybox_json, created_by)
 BuyerIdentity(id, buyer_id, kind[platform|email|phone|chat|linkedin|name], value_normalised)
 MergeRecord(id, survivor_id, merged_id, snapshot_json, by, at, undone_at)
 SourceDocument(id, kind, sha256, raw, deal_id, uploaded_by, uploaded_at)
+Message(id, doc_id, line_ref, sender_label, sent_at, text, attachment?, source_system, external_id, event_id?)   -- as written in the file; unique(source_system, external_id); at most one event per message
+ReviewItem(id, kind[unmatched_sender|future_messages|unreadable_lines], status[open|done|dismissed], doc_id?, deal_id?, payload_json, created_at, resolved_at?, resolved_by?, resolution_json?)   -- slice 2; more kinds arrive with the extractor
 Extraction(id, doc_id, extractor, extractor_version, status[ok|partial|failed|needs_review], items_json, latency_ms)
 Event(id, occurred_at[sim], ingested_at, broker_id, deal_id?, buyer_id?, channel, direction, type, note, pass_reason?, source_ref?, source_system?, external_id?, extraction_id?, campaign_id?)   -- unique(source_system, external_id)
 Fact(id, buyer_id, kind[funds|financing|past_acquisition], value_json, status[claimed|verified|rejected], verified_how, source_ref, logged_by)
@@ -595,7 +614,7 @@ steps, and acting on a step changes what the next digest shows. ✅ Done (2026-1
 
 | # | Step | Done when |
 |---|---|---|
-| 1 | Importer core + chat-export import + review queue (F0.4, F0.6) | A chat export imports with senders matched; unknown senders land in review; importing it again adds nothing |
+| 1 | Importer core + chat-export import + review queue (F0.4, F0.6) | A chat export imports with senders matched or asked; a sender left for later lands in review; importing it again adds nothing |
 | 2 | Rule extractor + golden scenarios + evaluation harness (F0.5, §9) | Precision ≥0.9 on email and chat golden files, checked in CI |
 | 3 | Transcripts, call summaries, R9 and R10 (F4) | A delivered transcript shows intent, promises and next steps, each linked to its timestamp; Follow up opens a draft |
 | 4 | Reply channel + composer (F0.11), with chat-app hand-off and copy | Replying from a step logs the outbound event and clears it; a buyer's channel request can be confirmed |
