@@ -3,15 +3,16 @@
 // In each group, steps the broker took on come first, then the longest wait.
 //
 // The list is live: fetching it re-syncs the steps with the latest data. Snoozed steps stay
-// out until their date. "Nothing needs you" is a real state, said plainly. The review-queue
-// count in SPEC arrives with imports (slice 2). Log is in the header on every page.
+// out until their date. "Nothing needs you" is a real state, said plainly. Chat imports waiting
+// in review get one line, linking to the queue. Log is in the header on every page.
 
 import { Anchor, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router";
 
 import type { RuleId, Step } from "./api";
 import { useClock } from "./ClockBar";
-import { FIGURE } from "./format";
+import { count, FIGURE } from "./format";
+import { useReviewCount } from "./ReviewPage";
 import { StepRow, waitedDays } from "./StepRow";
 import { useMyStepList } from "./Steps";
 
@@ -42,6 +43,7 @@ const GROUPS: { title: string; rules: RuleId[]; empty: string; one: string; many
 export function TodayPage() {
   const clock = useClock();
   const steps = useMyStepList();
+  const review = useReviewCount().data ?? 0;
   const now = clock.data?.sim_now;
 
   const header = (
@@ -83,8 +85,13 @@ export function TodayPage() {
       <div>
         {header}
         <Text size="sm" mt={4} style={FIGURE}>
-          {summary || "Nothing needs you right now."}
+          {summary || (review === 0 ? "Nothing needs you right now." : "No steps right now.")}
         </Text>
+        {review > 0 && (
+          <Anchor component={Link} to="/review" size="sm" style={FIGURE}>
+            {review === 1 ? "1 chat import item" : `${count(review)} chat import items`} to review
+          </Anchor>
+        )}
       </div>
       {groups
         .filter((g) => g.steps.length > 0 || g.empty)

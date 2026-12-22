@@ -35,6 +35,7 @@ import {
   simDayTime,
   STAGES,
 } from "./format";
+import { ImportChat } from "./ImportChat";
 import { Blockers, Checklist } from "./SellerSide";
 import { StepRow } from "./StepRow";
 import { useMyStepList } from "./Steps";
@@ -83,11 +84,14 @@ function DealDetail({ deal }: { deal: Deal }) {
   return (
     <>
       <div>
-        <Group gap="sm" align="baseline">
-          <Title order={2}>{deal.name}</Title>
-          <Text c={`${stage.color}.8`} fw={500}>
-            {stage.label}
-          </Text>
+        <Group justify="space-between" align="flex-start" wrap="nowrap">
+          <Group gap="sm" align="baseline">
+            <Title order={2}>{deal.name}</Title>
+            <Text c={`${stage.color}.8`} fw={500}>
+              {stage.label}
+            </Text>
+          </Group>
+          {!closed && <ImportChat deal={deal} />}
         </Group>
         <Text size="sm" c="dimmed">
           {[deal.niche, MODELS[deal.business_model], `owned by ${deal.owner.name}`]

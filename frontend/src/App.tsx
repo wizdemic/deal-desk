@@ -2,7 +2,7 @@
 // the left; on the right Log, the one filled button, then the simulator's Demo group (clock and
 // acting broker), kept apart from the broker's own work.
 
-import { Anchor, AppShell, Box, Group, Text, Title } from "@mantine/core";
+import { Anchor, AppShell, Badge, Box, Group, Text, Title } from "@mantine/core";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Link, Route, Routes, useMatch } from "react-router";
 
@@ -13,6 +13,7 @@ import { DealPage } from "./DealPage";
 import { DealsPage } from "./DealsPage";
 import { DigestPage } from "./DigestPage";
 import { QuickLog } from "./QuickLog";
+import { ReviewPage, useReviewCount } from "./ReviewPage";
 import { TodayPage } from "./TodayPage";
 
 // Stress tests and design prototypes: loaded only in dev, so the production build leaves them out.
@@ -32,6 +33,7 @@ export function App() {
               <HeaderLink to="/digest" label="Round-up" />
               <HeaderLink to="/deals" label="Deals" />
               <HeaderLink to="/campaigns" label="Campaigns" />
+              <ReviewLink />
               <Box style={{ flex: 1 }} />
               <QuickLog />
               <ClockBar />
@@ -45,6 +47,7 @@ export function App() {
               <Route path="/deals" element={<DealsPage />} />
               <Route path="/deals/:slug" element={<DealPage />} />
               <Route path="/campaigns" element={<CampaignsPage />} />
+              <Route path="/review" element={<ReviewPage />} />
               {Prototypes && (
                 <Route
                   path="/prototypes/*"
@@ -68,7 +71,8 @@ export function App() {
  * A header link, bold while you're on that page or one under it (a deal is under Deals).
  * `end`: only that exact page, for Today at "/", which every page is under.
  */
-function HeaderLink({ to, label, end = false }: { to: string; label: string; end?: boolean }) {
+function HeaderLink(props: { to: string; label: string; end?: boolean; badge?: number }) {
+  const { to, label, end = false, badge = 0 } = props;
   const active = useMatch(end ? to : `${to}/*`) !== null;
   return (
     <Anchor
@@ -80,6 +84,17 @@ function HeaderLink({ to, label, end = false }: { to: string; label: string; end
       style={{ whiteSpace: "nowrap" }}
     >
       {label}
+      {badge > 0 && (
+        <Badge size="xs" color="orange" variant="light" ml={6} style={{ verticalAlign: 1 }}>
+          {badge}
+        </Badge>
+      )}
     </Anchor>
   );
+}
+
+/** Review, with how many items wait on the acting broker's deals; no badge when none. */
+function ReviewLink() {
+  const open = useReviewCount().data ?? 0;
+  return <HeaderLink to="/review" label="Review" badge={open} />;
 }

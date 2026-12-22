@@ -60,12 +60,12 @@ export function useBroker(): BrokerContext {
 }
 
 /** "Act as broker" dropdown for the header. */
-export function BrokerSwitcher() {
+export function BrokerSwitcher({ w = 180 }: { w?: number }) {
   const { broker, brokers, setBrokerId } = useBroker();
   return (
     <Select
       aria-label="Act as broker"
-      w={180}
+      w={w}
       allowDeselect={false}
       data={brokers.map((b) => ({ value: String(b.id), label: b.name }))}
       value={String(broker.id)}

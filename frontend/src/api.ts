@@ -383,6 +383,68 @@ export type Digest = DigestRow & {
   payload: DigestPayload;
 };
 
+// --- chat imports and the review queue (backend/dealdesk/api/imports.py, review.py) ---
+
+// Who a chat's sender is. "buyer" names an existing buyer, "new_buyer" creates one.
+export type SenderRole = "you" | "buyer" | "new_buyer" | "skip" | "later";
+
+export type ChatFile = {
+  filename: string;
+  content_base64: string;
+  day_first?: boolean; // only once the preview has asked
+};
+
+export type ChatPreview = {
+  filename: string;
+  needs_date_order: boolean; // every date reads both ways: ask, then preview again
+  already_imported: { deal: string | null; uploaded_at: string } | null; // this very file
+  messages: number;
+  new_messages: number; // not already brought in by an earlier, overlapping export
+  future_messages: number; // dated after the sim's now: they go to review
+  first_at: string | null;
+  last_at: string | null;
+  senders: {
+    label: string;
+    messages: number;
+    is_phone: boolean;
+    suggested: "you" | "buyer" | null; // recognised by Dealdesk
+    buyer: Person | null; // the recognised buyer
+  }[]; // most messages first
+  problems: string[]; // lines that couldn't be read: they go to review
+};
+
+export type SenderAnswer = {
+  label: string;
+  role: SenderRole;
+  buyer_id?: number; // with "buyer"
+  new_buyer_name?: string; // with "new_buyer"
+};
+
+export type ChatImported = {
+  duplicate: boolean; // the same file was imported before: nothing was written
+  messages: number;
+  events: number; // added to the deal's activity
+  review: ReviewKind[]; // what went to the review queue
+  new_buyer: Person | null;
+};
+
+export type ReviewKind = "unmatched_sender" | "future_messages" | "unreadable_lines";
+
+export type ReviewItem = {
+  id: number;
+  kind: ReviewKind;
+  deal: DealRef;
+  filename: string;
+  created_at: string;
+  sender_label: string | null; // unmatched_sender: who to identify
+  is_phone: boolean | null;
+  buyer: Person | null; // future_messages: the chat's buyer, once known
+  messages: number; // how many messages the item is about
+  latest_at: string | null; // future_messages: the clock must pass this to keep them
+  sample: { sender: string; sent_at: string; text: string; attachment: string | null }[];
+  problems: string[]; // unreadable_lines
+};
+
 /** The API answered with an error status; `message` is its explanation. */
 export class ApiError extends Error {
   readonly status: number;

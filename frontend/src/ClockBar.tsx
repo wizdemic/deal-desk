@@ -1,8 +1,9 @@
 // The simulator's controls in the header (SPEC F0.1, F0.2), kept visibly apart from the
 // broker's work: a grey group labelled Demo, with the sim week, "Play week N", and who you're
-// acting as. Below 1200 px the date goes (the week is enough), so the header fits on one row
-// down to 1024 px. After the last scripted week it says the script has finished instead of
-// offering a week that holds nothing.
+// acting as. Below 1200 px the date and the "Acting as" label go (the week is enough, and the
+// switcher keeps its name for screen readers), so the header fits on one row down to 1024 px.
+// After the last scripted week it says the script has finished instead of offering a week that
+// holds nothing.
 
 import { Button, Group, Text } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
@@ -74,10 +75,12 @@ export function ClockBar() {
           Couldn't advance
         </Text>
       )}
-      <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-        Acting as
-      </Text>
-      <BrokerSwitcher />
+      {roomy && (
+        <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+          Acting as
+        </Text>
+      )}
+      <BrokerSwitcher w={roomy ? 180 : 150} />
     </Group>
   );
 }

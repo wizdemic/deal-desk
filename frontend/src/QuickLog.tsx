@@ -7,9 +7,7 @@ import {
   Alert,
   Anchor,
   Button,
-  Combobox,
   Group,
-  InputBase,
   Kbd,
   Modal,
   SegmentedControl,
@@ -19,7 +17,6 @@ import {
   Text,
   Textarea,
   TextInput,
-  useCombobox,
 } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +24,6 @@ import { useState } from "react";
 
 import {
   api,
-  type BuyerOption,
   type CampaignRow,
   type Channel,
   type DealRow,
@@ -36,6 +32,7 @@ import {
   type LogType,
 } from "./api";
 import { useBroker } from "./broker";
+import { type BuyerChoice, BuyerPicker } from "./BuyerPicker";
 import { CHANNELS, LOG_TYPES, money, PASS_REASONS } from "./format";
 
 /** Types the broker usually starts (so "to buyer" by default); for the rest the buyer did. */
@@ -62,8 +59,6 @@ export function QuickLog() {
     </>
   );
 }
-
-type BuyerChoice = { id: number; name: string } | { id: null; name: string } | null; // null id: new
 
 function LogForm({ onSaved }: { onSaved: () => void }) {
   const { broker } = useBroker();
@@ -127,7 +122,7 @@ function LogForm({ onSaved }: { onSaved: () => void }) {
   return (
     <Stack>
       <SimpleGrid cols={2}>
-        <BuyerPicker value={buyer} onChange={setBuyer} />
+        <BuyerPicker value={buyer} onChange={setBuyer} autoFocus />
         <Select
           label="Deal"
           placeholder="Search deals"
@@ -308,97 +303,4 @@ function groupDeals(deals: DealRow[], brokerId: number) {
     { group: "Your deals", items: mine },
     { group: "Other deals", items: others },
   ].filter((group) => group.items.length > 0);
-}
-
-const NEW = "__new__"; // the "create this buyer" option's value
-
-/**
- * Pick a buyer by searching their name or company, or create one from what was typed. Mantine's
- * Select can't create options, so this is its Combobox with a last "+ New buyer" option; picking
- * that option is the confirmation the old shorthand asked for with a checkbox.
- */
-function BuyerPicker(props: { value: BuyerChoice; onChange: (value: BuyerChoice) => void }) {
-  const { value, onChange } = props;
-  const buyers = useQuery({ queryKey: ["buyers"], queryFn: () => api<BuyerOption[]>("/buyers") });
-  const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption() });
-  const [search, setSearch] = useState(value?.name ?? "");
-
-  const typed = search.trim();
-  const shown = matchBuyers(buyers.data ?? [], typed);
-  const exists = (buyers.data ?? []).some((b) => b.name.toLowerCase() === typed.toLowerCase());
-  const canCreate = typed.length >= 2 && !exists;
-
-  const pick = (option: string) => {
-    const found = shown.find((b) => String(b.id) === option);
-    const next = option === NEW ? { id: null, name: typed } : found ? found : null;
-    onChange(next && { id: next.id, name: next.name });
-    setSearch(next?.name ?? "");
-    combobox.closeDropdown();
-  };
-
-  return (
-    <Combobox store={combobox} onOptionSubmit={pick}>
-      <Combobox.Target>
-        <InputBase
-          label="Buyer"
-          data-autofocus
-          placeholder={buyers.isPending ? "Loading buyers…" : "Search buyers, or type a new name"}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.currentTarget.value);
-            onChange(null); // typing again un-picks; a buyer is chosen only from the list
-            combobox.openDropdown();
-            combobox.selectFirstOption();
-          }}
-          onClick={() => combobox.openDropdown()}
-          onFocus={() => combobox.openDropdown()}
-          onBlur={() => {
-            combobox.closeDropdown();
-            setSearch(value?.name ?? ""); // leave the box showing what's actually picked
-          }}
-          description={value?.id === null ? "New buyer: created when you save" : undefined}
-          rightSection={
-            value ? (
-              <Combobox.ClearButton
-                onClear={() => {
-                  onChange(null);
-                  setSearch("");
-                }}
-              />
-            ) : (
-              <Combobox.Chevron />
-            )
-          }
-          rightSectionPointerEvents={value ? "all" : "none"}
-          error={buyers.isError ? buyers.error.message : undefined}
-        />
-      </Combobox.Target>
-      <Combobox.Dropdown>
-        <Combobox.Options mah={260} style={{ overflowY: "auto" }}>
-          {shown.map((b) => (
-            <Combobox.Option key={b.id} value={String(b.id)}>
-              {b.name}
-              {b.company && (
-                <Text span size="xs" c="dimmed" ml={8}>
-                  {b.company}
-                </Text>
-              )}
-            </Combobox.Option>
-          ))}
-          {canCreate && <Combobox.Option value={NEW}>+ New buyer "{typed}"</Combobox.Option>}
-          {shown.length === 0 && !canCreate && (
-            <Combobox.Empty>{typed ? "No buyer by that name" : "No buyers yet"}</Combobox.Empty>
-          )}
-        </Combobox.Options>
-      </Combobox.Dropdown>
-    </Combobox>
-  );
-}
-
-/** Buyers with a word of their name or company starting with what was typed; all if nothing. */
-function matchBuyers(buyers: BuyerOption[], typed: string): BuyerOption[] {
-  const query = typed.toLowerCase();
-  const starts = (text: string | null) =>
-    (text ?? "").toLowerCase().split(/\s+/).some((word) => word.startsWith(query));
-  return query ? buyers.filter((b) => starts(b.name) || starts(b.company)).slice(0, 8) : buyers;
 }
