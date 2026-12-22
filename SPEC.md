@@ -1,9 +1,10 @@
 # Dealdesk: MVP Specification
 
 > Internal tool for business brokers on an online-business marketplace. It helps them spend their time on the buyers and deals most likely to close.
-> Status: Draft v3 · Owner: Nigel · Updated: 2026-12-20 · No fixed timebox: built in slices, each change reviewed
+> Status: Draft v4 · Owner: Nigel · Updated: 2026-12-22 · No fixed timebox: built in slices, each change reviewed
 > v2 change: **rules first, LLM optional.** The MVP runs without an LLM; an LLM extractor is an optional upgrade, kept only where an evaluation shows it earns its place (see §8 and ADR-001).
 > v3 change: **campaign tracker and weekly round-up first, as a working slice with a React frontend.** Buyer qualification (F3), file imports and login move to later slices. No fixed timebox (see §10 and ADR-002).
+> v4 change: **live sources, call summaries and sending.** Slice 2 adds a simulated marketplace chat, real email (one provider, a test mailbox), simulated call transcripts with structured call summaries, and chat-export import. The broker can send a reviewed message from Dealdesk on the channel the buyer used; Dealdesk still never sends on its own (principle 1, ADR-003).
 
 ---
 
@@ -25,7 +26,7 @@ The existing internal tool, "Advisor AI", automated the wrong things:
 
 ## 2. Product principles (non-negotiable)
 
-1. **Drafts, never sends.** Dealdesk never contacts buyers or sellers. It drafts; the broker sends from their own channel.
+1. **The broker sends; Dealdesk never sends on its own.** Every outgoing message is one broker click on a message they have read and could edit. Nothing is sent by a rule, on a schedule or in bulk. *Changed 2026-12-22 from "drafts, never sends": the old tool failed by speaking for brokers, not by saving them a copy and paste (ADR-003).*
 2. **Evidence over assertion.** Every score, tier, fact or suggestion links to the event, message or matched text it came from. No unexplained numbers.
 3. **Claimed ≠ verified.** Automatically extracted facts start as *claimed*. Only a broker can mark them *verified*.
 4. **Deterministic first; AI earns its place.** The core product runs on parsing, rules and templates. An LLM is added only for an input type where an evaluation shows a clear gain over rules.
@@ -46,6 +47,7 @@ The existing internal tool, "Advisor AI", automated the wrong things:
 | S2 | Less switching between platforms, more prospecting | (a) Task time on 4 scripted benchmark tasks, old workflow vs Dealdesk; (b) prospecting touches logged per simulated week; (c) median time to log one off-platform touch | Manual timing sheet (`/docs/benchmarks.md`) plus counts from the event log | ≥40% lower median task time; touches/week does not fall; logging a touch takes ≤10 s |
 | Guardrail | No return to spam | Outbound touches per buyer per week, firm-wide | Calculated from the event log | No buyer gets >2 firm touches/week without a warning shown |
 | Quality | Next steps are useful | Accept rate of suggested next steps; dismissal reasons | NextStep status log | ≥50% accepted; dismissal reasons inform rule tuning |
+| Guardrail | Sends stay the broker's own | Share of sends edited from the suggested draft; firm touches per buyer per week | `OutboundMessage` and the event log | Reported weekly, no target; a falling edit rate is a warning sign (ADR-003) |
 | Quality | Extraction is accurate | Field-level precision/recall per extractor, per input type | Evaluation harness on the golden scenarios (§9) | Rule extractor: precision ≥0.9 on emails and chats. Recall is reported, with no target |
 
 **Benchmark tasks (S2a):**
@@ -58,7 +60,7 @@ The "old workflow" baseline uses a mock spreadsheet + CRM-notes export built fro
 
 ## 5. Scope
 
-### Delivery slices (v3)
+### Delivery slices (v4)
 The MVP is built as working slices, in this order. Each slice works end to end in the browser.
 
 **Slice 1: campaign tracker + weekly round-up (first working version)**
@@ -68,10 +70,13 @@ The MVP is built as working slices, in this order. Each slice works end to end i
 - **M (part):** confidence pulse in the digest, manual benchmark sheet
 - **Frontend:** React + Vite + TypeScript (§8)
 
-**Slice 2: buyer qualification + imports**
-- **F3: Buyer qualification**, and with it rules R2, R4 and R6 (re-routing)
-- **F0.4–F0.7:** file import, rule extractor, review queue, duplicate-buyer suggestions
+**Slice 2: live sources, call summaries and sending** (build order in §10)
+- **F0.4–F0.7:** importers (files and live sources), rule extractor, review queue, duplicate-buyer suggestions
+- **F0.10: Live sources:** the simulated marketplace and real email
+- **F0.11: Reply channel and sending**
+- **F4: Call summaries and follow-ups** from transcripts, with rules R9 and R10
 - **M:** golden scenarios and the extraction evaluation harness (ADR-001)
+- **F3: Buyer qualification**, with rules R2, R4 and R6, placed last (it needs extracted facts; Q7)
 
 **Slice 3: login and demo**
 - **F0.1:** email and password login; demo mode and deployment (§8)
@@ -87,20 +92,25 @@ The MVP is built as working slices, in this order. Each slice works end to end i
 - LLM-written outbound messages (drafts are templates the broker edits)
 - Seller-facing portal; buyer-facing anything
 - Mobile app (desktop web only)
-- Sending messages of any kind
-- **Live third-party integrations** (CRM, email, chat apps, video calls). *Decided (Q1):* the MVP uses file imports + quick-log only, behind an `Importer` interface so real connectors could be added later. See §5.1 for what this costs.
+- Automatic, scheduled or bulk sending of any kind (principle 1)
+- Sending into personal chat apps: there is no API for personal accounts, so the broker gets a hand-off link instead (F0.11)
+- **Live integrations beyond slice 2's:** CRM, a real marketplace connection, real video-call platforms. Slice 2 builds one real connector (email) and simulates the marketplace and transcripts behind the same `Importer` interface (Q1, revised 2026-12-22). See §5.1.
 
-### 5.1 Known limitations from file-only import
-| Limitation | Impact | Mitigation |
-|---|---|---|
-| Exporting/uploading is itself a platform switch | Biases S2 (switching time) in Dealdesk's favour if ignored | Benchmark timings **include** export + upload time; stated in the write-up |
-| Data only as fresh as the last import | R1 ("buyers waiting on you") can be stale in real use; main real-world adoption risk | No effect in the simulation (sim clock); named as the first v2 priority |
-| Sync edge cases not exercised (auth, rate limits, paging, edits/deletes, missed webhooks) | Prototype doesn't prove integration robustness | One-page integration design note: `docs/integrations.md` |
-| Personal chat apps have no API for personal accounts | Can't be integrated even later | Structured capture (the log form + chat export) is the **long-term** design for this channel, not a stopgap |
+### 5.1 Sources: live, simulated and file-based
+| Source | In slice 2 | How Dealdesk reads it | How the broker replies | Limits |
+|---|---|---|---|---|
+| Marketplace chat ("the platform") | **Simulated**: a separate dev app (F0.10) | Webhook per message, plus catch-up polling | Sent through the platform's API | A real firm would connect its own system: low–medium effort |
+| Email | **Real**: Gmail, a test mailbox (F0.10) | OAuth, read-only scope, incremental sync | Sent from the broker's mailbox, in the buyer's thread | Testing mode only (≤100 named test users); production needs the provider's security review; test sign-ins may expire weekly |
+| Personal chat app (WhatsApp) | **File**: chat export `.txt` (F0.4) | Upload | Hand-off link: opens the chat with the text filled in; the broker presses send | No API for personal accounts; only as fresh as the last export |
+| Video call transcripts | **Simulated**: `.vtt` files delivered like a platform's "transcript ready" webhook (F4) | Webhook with the file, or upload | Follow-ups go to the buyer's reply channel | Real platforms need paid plans |
+| Email files, CSV | **File** (F0.4) | Upload | n/a | |
 
-**Integration-ready now (cheap):** every `Message` and `Event` stores `source_system` + `external_id` (email Message-ID, chat line hash, transcript cue id, CSV row key) with a unique index on `(source_system, external_id)`. Duplicate checks work per message, not just per file, so a future API sync is idempotent and won't create duplicates of imported data.
+**Integration-ready now (cheap):** every `Message` and `Event` stores `source_system` + `external_id` (platform message id, email Message-ID, chat line hash, transcript cue id, CSV row key) with a unique index on `(source_system, external_id)`. Duplicate checks work per message, not just per file, so live syncs, webhook retries and overlapping imports never create duplicates.
 
-**Effort to add later, per channel:** email: medium (OAuth + incremental sync; production needs a provider security review) · video-call transcripts: medium (usually paid plans + webhooks) · CRM: medium (field mapping) · marketplace platform: low–medium (firm's own system) · personal chat apps: not feasible.
+**What the sources still cost:**
+- Benchmark timings **include** export and upload time for file-based sources, stated in the write-up (S2).
+- Sync edge cases exercised by the simulated platform: missed webhooks (caught by polling), retries and double deliveries (de-duplicated by external id), out-of-order delivery, deleted messages. Expired sign-ins and rate limits are exercised by the real email connector. Design note: `docs/integrations.md`.
+- Personal chat apps stay capture-based (log form + export) for the long term; this is the design for that channel, not a stopgap.
 
 ---
 
@@ -147,18 +157,20 @@ A **Log** dialog opened from anywhere with `L` (or the header's Log button). It'
 @sam #widgetco msg out via:whatsapp
 ```
 
-#### F0.4 File import + rule-based extraction
-- Supported: `.eml` / mbox email threads, chat export `.txt`, `.vtt` / `.txt` call transcripts, CSV (buyers, NDA list, listing-view counts, blast recipients).
+#### F0.4 Importers: files and live sources
+- **One pipeline for every source.** File uploads, platform webhooks, email sync and transcript deliveries all go through the `Importer` interface, which produces `Message`s; steps 3–6 below are shared. A live source skips the upload and deal pick: the deal comes from the source (listing id, email label or subject alias, meeting title), else the review queue.
+- Supported files: `.eml` / mbox email threads, chat export `.txt`, `.vtt` / `.txt` call transcripts, CSV (buyers, NDA list, listing-view counts, blast recipients).
 - On upload the broker picks the **deal** (required, one dropdown). The importer can suggest one from a deal slug/alias found in the subject or body.
 - Pipeline:
   1. Upload → store a `SourceDocument` (raw bytes, SHA-256 hash, type, uploader).
   2. **Deduplicate by hash.** Re-uploading the same file is a no-op and links to the existing doc.
   3. **Parse into `Message(sender, sent_at, text, line_ref, source_system, external_id)`** with deterministic parsers. Messages whose `(source_system, external_id)` already exists are skipped (per-message dedupe across overlapping exports):
      - Email: Python's `email` module (`From`, `To`, `Date`, `Subject`); strip quoted replies (`>` lines, "On … wrote:" blocks).
-     - Chat export: one line regex `^\[?(date),? (time)\]? ?-? ?(name): (text)$`; lines that don't match continue the previous message.
+     - Chat export: one line regex `^\[?(date),? (time)\]? ?-? ?(name): (text)$`, covering both phone formats (`22/12/2026, 14:05 - Dana: …` and `[22/12/2026, 14:05:12] Dana: …`); lines that don't match continue the previous message. Attachment markers (`<Media omitted>`, `<attached: file>`, `file (file attached)`) become attachment placeholders with the file name.
      - Transcript: `webvtt-py` for cues; speaker from `<v Name>` tags or a `Name:` prefix.
      - CSV: column mapping screen (remembered per file layout).
-  4. **Match senders to buyers/brokers** through `BuyerIdentity` (email, phone, chat name). Unmatched → review queue.
+  4. **Match senders to buyers, sellers and brokers** through `BuyerIdentity` (platform account, email, phone, chat name) and the seller's email or phone. Unmatched → review queue.
+  4a. **Attachments** are stored as `SourceDocument`s linked to their message (file only, never parsed in slice 2), so the extractor can match their names (F0.5).
   5. **Run the `Extractor`** over the messages → `ProposedItem`s, each with its **matched text** and `line_ref`.
   6. Show the import result screen: proposed events and facts, grouped, accepted in bulk with one click. Items that are ambiguous or failed a check go to the **Review queue**.
 - Small files are processed within the request. Imports over ~2 MB, or LLM runs (stretch), go through the job queue (§8).
@@ -176,7 +188,10 @@ Plain functions run on each message. Every match records the exact text that tri
 | Pass | Pass phrases ("we'll pass", "not for us", "going to step back") → reason by **keyword scoring** against the pass-reason taxonomy | `pass(reason, score)`; no keyword hit → `other` + review |
 | Funds | Money regex (`$400k`, `400,000`, `0.4M`) **and** number words ("four hundred grand", via a word-to-number helper) within a context window of fund words (`cash`, `liquid`, `set aside`, `proof of funds`, `loan`, `investor`, `fund`) | `fact(funds, amount, financing_type)`, status *claimed* |
 | Past acquisitions | Phrases ("I've bought", "acquired", "my portfolio", "previous acquisition") | `fact(past_acquisition)` claimed, needs review |
-| Broker owes buyer | Broker message with commitment phrases ("I'll send", "will get you", "let me check") | `open_ask_on_broker` (feeds R1) |
+| Promise (either side) | Commitment phrases from the broker ("I'll send", "will get you", "let me check") or the buyer ("I'll send proof of funds", "I'll come back to you by Friday") + `dateparser` for a due date | Broker: `open_ask_on_broker(what, due?)` (feeds R1, or R9 when said on a call). Buyer: `buyer_promise(what, due?)` (feeds R10) |
+| Reply-channel request | Buyer message asking to move channel ("email me at", "send it to my email", "message me on my phone", "reply here") + the address if given | `reply_channel_request(channel, address?)`, proposed; the broker confirms (F0.11) |
+| Attachment | File name matched against checklist item labels and aliases ("P&L", "cohort", "inventory") | From the seller: checklist item `received` (proposed). From the broker to a buyer: `sent_document(item)`, which keeps a matching broker promise |
+| Intent signals | Phrase lists per signal (offer talk, funds stated, documents asked, pass phrases), used by the call summary (F4) | `intent_signal(kind, matched_text)` |
 
 - Detectors live in `extract/rules/` and are **versioned** (`rules_extractor.v1`). The extractor version is stored with every proposed item.
 - Expect **high precision, uneven recall**: good on emails and chat, weaker on spoken transcripts. Missed signals are caught by the broker through quick-log. This recall gap is what the optional LLM extractor will be judged against (§8, ADR-001).
@@ -205,7 +220,42 @@ Plain functions run on each message. Every match records the exact text that tri
 #### F0.9 Draft templates
 - Each rule that suggests outreach (R1, R2, R3, R4, R6) has a **Jinja template** with slots filled from the evidence (buyer name, deal, question topic, outstanding item, etc.).
 - The firm's template gives the **suggested draft**. "My voice": the broker edits the message itself where it's shown, then copies it. Their words are saved on the step, kept apart from the suggestion (which the weekly sync re-renders), and they can go back to the suggestion at any time. Per-broker template versions (`DraftTemplate` with a broker) aren't built: brokers edit messages, not Jinja (decided 2026-12-22).
-- Drafts are copied to the clipboard or opened in the broker's own email/chat client (`mailto:` / share link). They are never sent by Dealdesk.
+- A draft is sent from Dealdesk on the buyer's reply channel (F0.11), or copied to the clipboard. It never goes out without the broker's click.
+
+#### F0.10 Live sources
+**The platform (simulated marketplace).** A separate dev-only app (`sim/platform/`, its own process and database schema) that stands in for the marketplace. It shares no code or tables with Dealdesk; the two talk only over HTTP, so the connection is built the way it would be for a real platform.
+- Listings (one per deal listed on the platform), each with one chat room per buyer. Messages can carry attachments.
+- A chat page where you play a buyer or the seller: type messages, sign an NDA, attach files.
+- **Playback:** with `seed.py --live-platform`, the platform part of each storyline is written as the platform's script instead of straight into Dealdesk. Playing week N delivers that week's messages in order, spread over minutes at a chosen speed (e.g. one sim day per 10 s), each stamped with its scripted sim time.
+- **Delivery:** a webhook `POST /api/ingest/platform` per message, signed with a shared secret (HMAC in `X-Platform-Signature`) and retried with backoff. Dealdesk also polls the platform's `GET /messages?since=<cursor>` every minute, to catch anything a webhook missed.
+- **Mapping:** listing id → deal (stored on the deal); sender account → buyer through `BuyerIdentity(kind=platform)`; unknown accounts → review queue. Message id is the `external_id`.
+- **Sending:** the platform's `POST /rooms/{id}/messages`, as the broker's account. The platform echoes the sent message back through the webhook; Dealdesk skips it as a duplicate.
+- **Fault switches** on the platform: drop a webhook, deliver twice, deliver out of order, delete a message. They exercise the edge cases in §5.1 and §7.
+
+**Email (real: Gmail).** Each broker connects their own mailbox (OAuth).
+- Scopes: read-only and send, nothing else. Tokens stored encrypted, the key from the environment.
+- First sync: the last 60 days of qualifying threads. After that: incremental from the last history id, polled every minute (push notifications later, if needed).
+- **Only deal mail is read into Dealdesk.** A thread qualifies if a participant matches a buyer's or seller's email, or it carries a `Dealdesk` label. Nothing else is stored. Deal: the label `Dealdesk/<deal-slug>`, else a deal alias in the subject, else review.
+- Quoted replies are stripped (F0.4). Message-ID is the `external_id`.
+- **Time:** mail arrives in real time but the app runs on sim time. Ingested mail is stamped with the current sim time (F0.2); the real sent time is kept on the message.
+- For the project: a dedicated test mailbox, with emails sent from fictional buyers' test addresses. No real buyer data.
+- Testing mode only. If a sign-in expires, a banner asks the broker to reconnect; sync resumes from the last history id, so nothing is lost.
+
+**Names in code.** Two integration adapters may use real product names: the Gmail importer and sender, and the WhatsApp chat-export importer and hand-off link (under `importers/` and `senders/`). They are the only places in code that may (exception approved 2026-12-22). The marketplace is never named: it stays "the platform". Transcripts are "video call transcripts".
+
+#### F0.11 Reply channel and sending
+**Job to be done:** "When a buyer asks me something, I want to answer where they asked, without leaving Dealdesk."
+- **Reply channel**, one per buyer and deal: where Dealdesk sends replies.
+  - Default: the channel of the buyer's latest inbound message on that deal (platform, email or chat app). A call doesn't change it.
+  - **The buyer's request wins.** When the extractor finds a channel request ("email me at dana@…"), the step shows it: "Dana asked to move to email. Switch?" The broker confirms (principle 3). After that, a new message on another channel doesn't move it back until the buyer asks again.
+  - The broker can set it on the deal page's buyer panel, or change it for one message in the composer.
+  - Shown on every draft: "Reply on: Email (dana@…) · Dana asked on 12 Feb", linking to the quote.
+- **Composer:** the draft (suggested or the broker's own words, F0.9), the reply channel, the recipient and **Send**. Email replies go into the buyer's existing thread; platform replies into the listing's chat room.
+- **Send:** one click, then 5 seconds to undo before it goes out. On success Dealdesk logs an outbound `message` event with the provider's message id as `external_id`, which clears the R1 step at once; the sync's copy of the same message is skipped later.
+- **WhatsApp (no API for personal accounts):** the button reads "Open in WhatsApp". Its click-to-chat link opens the buyer's chat with the text filled in (needs their phone number); the broker presses send there. Logged as outbound when clicked, marked `handed_off` because Dealdesk can't confirm it went. No number → copy only.
+- **Failure:** the draft stays, an error says why (signed out, no address, provider error), nothing is logged. Never retried silently.
+- **Guardrails:** the R8 collision warning and the "more than 2 firm touches this week" warning show in the composer; they never block. In demo mode Send is hidden.
+- Only the acting broker's own connected accounts can send. A broker with no mailbox connected gets copy and `mailto:` for email.
 
 ### F1. Campaign and copy tracker
 
@@ -276,6 +326,8 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
 | R6 | Deal moved to LOI / closed / withdrawn | Re-route its A/B buyers to matching live deals; keep a backup-offer list |
 | R7 | No new NDA and no buyer-initiated contact in 14 days | Review listing copy (links to F1) |
 | R8 | Buyer touched by the firm ≥2× this week | Collision warning; no suggestion to contact again |
+| R9 | A call ended with promises from the broker (slice 2, `rules/v2`) | One step per promise, due on the date said, else in 2 sim-days; kept by a matching outbound message or `sent_document` (F4). These promises feed R9 instead of R1, so they aren't suggested twice |
+| R10 | A buyer promise is past its due date (slice 2, `rules/v2`) | Friendly nudge (template draft) |
 
 - Each rule returns `Trigger(rule_id, deal_id, buyer_id?, evidence_ids, params)`. Wording and drafts are rendered from that rule's template.
 - Step states: `proposed → accepted → done` or `dismissed` (with a reason: not relevant / already done / wrong data / bad timing) or `snoozed` (until sim date).
@@ -289,7 +341,7 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
   diligence questions asked, call held) instead of "top 3 buyers by tier".
 
 #### Today view (home)
-- "Do now" queue: R1 items + accepted steps due today + review-queue count.
+- "Do now" queue: R1 items + call follow-ups (R9) + accepted steps due today + review-queue count.
 - Log button (and `L`) always in the header.
 - Links to: this week's digest, Deals, Buyers, Campaigns.
 
@@ -323,6 +375,35 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
 
 ---
 
+### F4. Call summaries and follow-ups
+
+**Job to be done:** "After a call, I want to know what the buyer wants, what I promised and what to do next, without listening again."
+
+#### Input
+- Video call transcripts (`.vtt`) delivered the way a video-call platform does it: a "transcript ready" webhook (`POST /api/ingest/transcript`) with meeting id, title, start time, participants (name, email) and the file. Simulated in slice 2: the seed writes 8–10 fictional transcripts into the storylines, delivered by playback. Transcripts can also be uploaded (F0.4).
+- Matching: participants by email → buyer or broker; else speaker names from `<v Name>` tags; deal from a deal alias in the meeting title, else review. No speaker labels → "assign speakers" review (§7).
+- Each cue id is the `external_id`; `line_ref` is the cue's `mm:ss`.
+
+#### Summary (structured, from the rule extractor)
+Shown on the call in the deal's activity and on the buyer's panel. Every line links to the moment it came from (principle 2). No generated prose (principle 4).
+1. **Buyer intent:** one label, with the quotes that set it.
+
+   | Label | Signals (any one sets it; a higher row wins) |
+   |---|---|
+   | Stepping back | Pass phrases ("not for us", "we'll step back"), or a strong objection with no follow-up asked |
+   | Ready to offer | Offer or LOI talk, a price or structure proposed, "how do we move forward" |
+   | Serious, still checking | Funds stated, ≥2 diligence questions, documents or a second call asked for |
+   | Exploring | General questions only |
+   | Not clear | No signal: review item, the broker picks |
+
+   Conflicting signals (e.g. offer talk and a pass phrase) show both, flagged "Mixed signals". The label is *claimed*; the broker can change it (a `correction` event). Labels and their rules are versioned (`intent.v1`), stored with each summary.
+2. **What was covered:** diligence topics asked, funds mentioned (claimed facts, F3), objections (pass-reason taxonomy), another call requested.
+3. **Promises:** the broker's ("I'll send the cohort export by Friday") and the buyer's ("I'll send proof of funds next week"), with due dates when said.
+4. **Next steps:** each one says who, what and why, e.g. "Send the cohort export to Dana: you promised on the 12 Feb call (14:32), due Fri 14 Feb". Each has **Follow up**, which opens the composer (F0.11) with a draft on the buyer's reply channel. Broker promises become R9 steps; buyer promises are watched by R10.
+
+#### LLM version (ADR-001)
+A prose summary, and better recall on speech, are the expected use for the LLM extractor. It runs behind the same interface, must pass the quote check, and is switched on for transcripts only if it beats the rules on the golden transcripts by ADR-001's bar. Until then, summaries are structured only.
+
 ## 7. Edge cases
 
 | Area | Case | Behaviour |
@@ -354,6 +435,17 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
 | Tracker | Blast recipient never seen before | Buyer created from the CSV; flagged for duplicate check |
 | Deal | Deal reopens after LOI falls through | Stage back to Live; backup-offer list surfaced in the next digest |
 | Clock | Manual log with a future sim time | Rejected |
+| Reply channel | Buyer writes on two channels the same day | The latest inbound wins, unless a confirmed buyer request set the channel |
+| Reply channel | Buyer asks for email but gives no address and none is known | The proposal asks the broker for the address; until then, reply on the current channel |
+| Sending | Provider refuses the send, or the broker is signed out | Draft kept, error shown, nothing logged |
+| Sending | The sync later pulls in a message the broker sent from Dealdesk | Skipped by external id |
+| Sending | Chat-app hand-off clicked but never sent | Logged as `handed_off`; the broker can mark it not sent (a `correction` event) |
+| Live source | Webhook missed | Picked up by the next catch-up poll |
+| Live source | Same message delivered twice, or out of order | De-duplicated by external id; shown in sent-time order |
+| Live source | Message deleted on the platform | Event kept; a `correction` event marks it removed |
+| Email | Thread includes someone who isn't a buyer or seller | Shown as "other participant"; never created as a buyer |
+| Transcript | Broker promise with no due date | Due in 2 sim-days |
+| Transcript | Mixed intent signals | Both shown, flagged "Mixed signals" |
 | Demo | Viewer tries to write | All write endpoints return 403 in `DEMO_MODE`; UI hides write controls |
 
 ---
@@ -365,16 +457,20 @@ React (Vite + TS + TanStack Query)
         │ REST/JSON
 FastAPI (Pydantic v2) ──── Postgres 16 (SQLAlchemy 2 + Alembic, pg_trgm)
         │
-        ├─ importers/  (email, chat, vtt, csv)  → Message[]
+        ├─ importers/  (email files, chat export, vtt, csv, platform, email provider)  → Message[]
+        ├─ senders/    (platform, email provider, chat-app hand-off link)
         ├─ extract/    Extractor interface
         │     ├─ RuleExtractor   (default, MVP)
         │     └─ LLMExtractor    (stretch) ──► jobs table ──► worker ──► Ollama
         ├─ rules/       next-step triggers (versioned)
         ├─ qualification/  tiers (versioned)
+        ├─ summaries/   call summaries + intent (versioned)
         └─ templates/   drafts + digest wording (Jinja)
+
+sim/platform/  (dev only: the simulated marketplace, its own process; talks to the API only over HTTP)
 ```
 
-- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, pytest. Libraries: `email` (stdlib), `webvtt-py`, `dateparser`, `rapidfuzz` (typeahead/near matches), `jinja2`.
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2, pytest. Libraries: `email` (stdlib), `webvtt-py`, `dateparser`, `rapidfuzz` (typeahead/near matches), `jinja2`. Slice 2 also needs an HTTP client (`httpx`), the email provider's OAuth library and `cryptography` (token encryption); each is proposed for approval when its step starts.
 - **Extractor interface:**
   ```python
   class Extractor(Protocol):
@@ -404,7 +500,7 @@ FastAPI (Pydantic v2) ──── Postgres 16 (SQLAlchemy 2 + Alembic, pg_trgm)
 Broker(id, name, email, password_hash)
 Deal(id, owner_broker_id, name, slug, aliases[], business_model[ecom|saas|content|agency], asking_price, ttm_revenue, ttm_profit, stage[onboarding|live|loi|dd|closed_won|closed_lost|withdrawn], profile_json)
 DealStageChange(deal_id, from, to, at, by)
-Seller(id, deal_id, name, notes)
+Seller(id, deal_id, name, notes, email?, phone?)   -- slice 2: to match seller mail and files
 ChecklistTemplate(business_model, items_json, version)
 ChecklistItem(id, deal_id, key, label, status[not_requested|requested|received|verified], requested_at, received_at, verified_at, note)
 SellerBlocker(id, deal_id, kind, description, opened_at, resolved_at, source_ref)   -- logged by hand; overdue checklist items are derived
@@ -424,10 +520,15 @@ DraftTemplate(id, rule_id, broker_id?, body_jinja, version)   -- broker_id null 
 Digest(id, broker_id, sim_week, payload_json, rules_version, created_at)
 ConfidencePulse(broker_id, deal_id, sim_week, score)
 Job(id, kind, idempotency_key, payload, status, attempts, last_error, locked_at)
+-- slice 2
+Connection(id, broker_id, provider, account, token_encrypted, cursor, status[ok|expired|revoked], connected_at)
+ReplyChannel(buyer_id, deal_id, channel, address, set_by[default|buyer_request|broker], evidence_event_id?, set_at)   -- current value, derived from events
+OutboundMessage(id, broker_id, buyer_id, deal_id, step_id?, channel, address, body, edited_from_suggestion, status[sent|handed_off|failed], external_id?, error?, sent_at[sim], sent_at_real)
+CallSummary(id, event_id, intent, intent_evidence_json, items_json, extractor_version, intent_version)
 SimClock(singleton: current_week, current_time)
 ```
 
-`Event` is **append-only**. Funnel metrics, engagement, attribution and digests are all *derived* from events. Corrections are new events (`type=correction`) or review actions, never in-place edits.
+New event types in slice 2: `buyer_promise`, `sent_document`, `reply_channel_set`. `Event` is **append-only**. Funnel metrics, engagement, attribution and digests are all *derived* from events. Corrections are new events (`type=correction`) or review actions, never in-place edits.
 
 ---
 
@@ -440,6 +541,7 @@ SimClock(singleton: current_week, current_time)
 - An 8-week event timeline: NDAs, buyer-initiated threads, calls, passes with reasons, offers, checklist requests and receipts, 2 deals going to LOI, 1 withdrawn, 1 LOI falling through.
 - The generator also **writes raw import files** (emails, chat exports, transcripts) for part of the timeline, so the import path is exercised, not just direct DB inserts.
 - A fixed random seed means the same data every time, so the demo and tests are reproducible.
+- **Slice 2:** `--live-platform` writes platform-channel events as the simulated platform's playback script instead of straight into the database (default seeding is unchanged, so tests stay stable). 8–10 fictional call transcripts are written into the storylines, delivered as "transcript ready" webhooks.
 - **No real company, person or marketplace names.** The marketplace is called "the platform" or a fictional name.
 
 ### Golden scenarios (hand-written)
@@ -450,8 +552,10 @@ SimClock(singleton: current_week, current_time)
 - Same buyer appears as a platform user, a Gmail address and a WhatsApp number → merge suggestion
 - Spoken transcript: "we've put aside about four hundred grand, rest we'd finance" → tests recall on speech
 - "$400k ARR" in a buyer message → must **not** become a funds fact
+- Buyer on the platform writes "can you email me the P&L at …" → reply-channel request proposed; the reply goes by email
+- Call transcript: broker says "I'll send the cohort export by Friday", buyer asks about LOI terms → R9 step due Friday; intent "Ready to offer"
 
-Each scenario covers at least one of: email, chat, transcript.
+Each scenario covers at least one of: email, chat, transcript, platform message.
 
 ### Evaluation harness
 `scripts/eval_extractors.py --extractor rules [--extractor llm]`
@@ -465,8 +569,8 @@ Each scenario covers at least one of: email, chat, transcript.
 ## 10. Delivery plan
 
 No fixed timebox (v3). Work proceeds slice by slice (§5), one reviewed change at a time, and
-favours getting each piece right over speed. Slices 2 and 3 are planned in detail when slice 1
-is done.
+favours getting each piece right over speed. Slice 2 is planned below; slice 3 when slice 2 is
+done.
 
 ### Slice 1 build order
 
@@ -482,17 +586,35 @@ is done.
 
 **Slice 1 exit check:** advance through all 8 simulated weeks in the browser. The tracker shows
 a funnel per copy version, each week's digest lists waiting buyers, seller blockers and next
-steps, and acting on a step changes what the next digest shows.
+steps, and acting on a step changes what the next digest shows. ✅ Done (2026-12-22).
+
+### Slice 2 build order
+
+| # | Step | Done when |
+|---|---|---|
+| 1 | Importer core + chat-export import + review queue (F0.4, F0.6) | A chat export imports with senders matched; unknown senders land in review; importing it again adds nothing |
+| 2 | Rule extractor + golden scenarios + evaluation harness (F0.5, §9) | Precision ≥0.9 on email and chat golden files, checked in CI |
+| 3 | Transcripts, call summaries, R9 and R10 (F4) | A delivered transcript shows intent, promises and next steps, each linked to its timestamp; Follow up opens a draft |
+| 4 | Reply channel + composer (F0.11), with chat-app hand-off and copy | Replying from a step logs the outbound event and clears it; a buyer's channel request can be confirmed |
+| 5 | Simulated platform: listings, chat page, playback, webhook ingest, sending back (F0.10) | Playing a week puts buyer messages on Today within seconds; a reply sent from Dealdesk shows in the platform chat; dropped and doubled webhooks lose or double nothing |
+| 6 | Real email: connect, sync, send (F0.10) | A test buyer's email shows as waiting; the reply lands in their thread; reconnecting after an expired sign-in resumes the sync |
+| 7 | F3 buyer qualification, with R2, R4, R6 | Planned in detail when reached |
+
+**Slice 2 exit check:** play all 8 simulated weeks with live playback. Buyer messages arrive from
+the platform, email and chat exports; calls produce summaries with follow-ups; each reply goes
+out from Dealdesk on the buyer's reply channel; Today and the digests reflect all of it.
 
 ---
 
 ## 11. Open questions
 
-- ~~**Q1:**~~ **Decided 2026-12-19:** live integrations are out of the MVP. File imports + quick-log behind an `Importer` interface; per-message `external_id` stored now. Costs in §5.1.
+- ~~**Q1:**~~ **Decided 2026-12-19, revised 2026-12-22:** slice 2 adds live sources behind the `Importer` interface: a simulated marketplace and real email (one provider, a test mailbox). Transcripts are simulated; personal chat apps stay file-based. See §5.1 and ADR-003.
 - **Q2:** If the LLM stretch goes ahead, which local model? Benchmark 2–3 candidates on the golden set (accuracy vs latency on your machine) and record the choice in ADR-001.
-- **Q3:** Everything is shared firm-wide. For the case study, write up what you'd change for a real deployment (PDPA consent, retention, access logs).
+- **Q3:** Everything is shared firm-wide. For the case study, write up what you'd change for a real deployment (PDPA consent, retention, access logs, and consent to record calls). Real mailbox access is limited to deal mail (F0.10), but a deployment would still need a retention policy for it.
 - ~~**Q4:**~~ **Decided:** Nigel records the old-workflow confidence baseline (1–5 per deal, same wording as the pulse) in `docs/baseline.md` **before** simulated week 1, so hindsight doesn't skew it.
 - ~~**Q5:**~~ **Decided 2026-12-22:** shorthand wasn't natural for brokers; the form is the way to log (F0.3). Still worth testing the form with 1–2 broker friends.
+- ~~**Q6:**~~ **Decided 2026-12-22:** the names exception covers the WhatsApp adapter as well as Gmail's, so the hand-off opens the buyer's chat directly. The marketplace stays unnamed.
+- ~~**Q7:**~~ **Decided 2026-12-22:** F3 stays last in slice 2, after the live sources.
 
 ---
 
@@ -510,6 +632,13 @@ Kept in `docs/decisions/NNN-title.md`: context → options → decision → cons
 
 ---
 
+### ADR-003 (seed): The broker sends from Dealdesk, on the buyer's channel
+- **Context:** Switching between apps to reply is the cost S2 measures, and a copied draft still needs the switch. Principle 1 banned sending because the old tool's auto-messages hurt trust.
+- **Options:** (a) drafts only (copy, or open the broker's own client); (b) the broker sends from Dealdesk, on the channel the buyer used, one reviewed message at a time; (c) automatic sends for routine replies.
+- **Decision:** (b). The old tool failed by speaking for the broker, so (c) stays out. Every send is one broker click on a message they saw, with 5 seconds to undo.
+- **Consequences:** real integrations are needed (Q1 revised); every send is logged, so the spam guardrail becomes exact; production would need the email provider's review; personal chat apps get a hand-off link, not a send.
+- **How we'd know we were wrong:** buyers push back on volume or tone; firm touches per buyer per week rise; brokers send suggested drafts unedited at a high and rising rate.
+
 ## Appendix A. Technical concepts for showing PM judgment
 
 Each concept is a real implementation decision with a tradeoff tied to a product-management skill. Record each one as a short decision record (§12). Together these make your strongest portfolio artefact: they show you can reason about tradeoffs, not just ship.
@@ -526,5 +655,6 @@ Each concept is a real implementation decision with a tradeoff tied to a product
 | 8 | **Alert precision and notification budget** | Next-step rules, dedupe, accept/dismiss tracking | More rules = more coverage but more noise; this repeats the auto-message failure inside the tool | **Guardrail metrics and avoiding feature bloat**: accept rate as a north-star for suggestion quality |
 | 9 | **Attribution models** | First/last touch | Simple and honest vs a sophisticated model that hides uncertainty; Goodhart's law if brokers optimise for the metric | **Metric gaming and choosing the right abstraction level** |
 | 10 | **Rules vs learned scoring + calibration** | Qualification tiers | Explainable rules vs possibly more accurate ML; does tier A *actually* convert more? (calibration table, stretch) | **Explainability as a product requirement**, validating a model against outcomes |
+| 11 | **Where automation stops: draft, send, or send on its own** | Composer, ADR-003 | Time saved for the broker vs the trust lost when a tool speaks for them | **Drawing the automation line from user evidence**, and guarding it with a metric |
 
 **Suggested showcase format:** a case study with (1) the problem and evidence from the PRD, (2) the principles, (3) 3–4 decision records with real numbers (e.g. "rules reached 0.93 precision / 0.48 recall on transcripts; the LLM raised recall to 0.81 at 0.88 precision and 12 s per file, so it was enabled for transcripts only"), (4) the S1/S2 results, and (5) what you'd do next.
