@@ -62,7 +62,7 @@ def test_r1_question_unanswered_for_more_than_48_hours():
     (t,) = r1_buyer_waiting(snap(q))
     assert (t.rule_id, t.deal_id, t.buyer_id) == (RuleId.R1, 1, 7)
     assert t.evidence == (Evidence("event", q.id),)
-    assert t.params["waiting_for"] == "reply"
+    assert (t.params["waiting_for"], t.params["asked"]) == ("reply", "diligence_question")
     assert (t.params["hours"], t.params["note"], t.params["topic"]) == (
         49,
         "What's the margin?",
@@ -105,7 +105,7 @@ def test_r1_promise_logged_with_its_reply_stays_open_until_something_later():
         next(_ids), reply.at, 1, 7, 1, EventType.OPEN_ASK_ON_BROKER, OUT, note="P&L"
     )
     (t,) = r1_buyer_waiting(snap(q, reply, promise))
-    assert t.params["waiting_for"] == "promise"
+    assert (t.params["waiting_for"], t.params["asked"]) == ("promise", "open_ask_on_broker")
     assert t.evidence == (Evidence("event", promise.id),)
     delivered = ev(days(1), EventType.MESSAGE, OUT)
     assert r1_buyer_waiting(snap(q, reply, promise, delivered)) == []

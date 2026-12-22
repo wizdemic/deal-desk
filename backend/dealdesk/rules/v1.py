@@ -174,6 +174,7 @@ def r1_buyer_waiting(s: Snapshot) -> list[Trigger]:
                 tuple(Evidence("event", w.id) for w in waiting),
                 {
                     "waiting_for": "promise" if promise else "reply",
+                    "asked": first.type.value,  # message, diligence_question, call_requested...
                     "since": first.at.isoformat(),
                     "hours": int((s.now - first.at) / timedelta(hours=1)),
                     "note": first.note,  # the original question, or what was promised

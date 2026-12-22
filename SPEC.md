@@ -277,7 +277,8 @@ Each reason has a keyword list in `extract/rules/pass_reasons.yaml` (editable, v
 
 - Each rule returns `Trigger(rule_id, deal_id, buyer_id?, evidence_ids, params)`. Wording and drafts are rendered from that rule's template.
 - Step states: `proposed → accepted → done` or `dismissed` (with a reason: not relevant / already done / wrong data / bad timing) or `snoozed` (until sim date).
-- Dedupe: the same rule + deal + buyer is not proposed again while one is open or snoozed. After dismissal it can return only if the trigger fires again from a new event.
+- When a step's trigger stops firing on its own (the buyer got a reply), an accepted step becomes `done` and a proposed or snoozed one becomes `resolved`, which the accept rate doesn't count.
+- Dedupe: the same rule + deal + buyer is not proposed again while one is open or snoozed. After done or dismissed it can return only if the trigger fires again from a new event (evidence the closed step didn't list); after `resolved` it can return at once.
 
 #### F2 before F3 exists (slice 1)
 - R2, R4 and R6 stay off until F3 ships: they are defined by buyer tier or buy-box fit.

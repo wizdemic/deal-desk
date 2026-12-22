@@ -1,0 +1,25 @@
+{# R1: reply to the buyer, showing what they asked or what was promised. #}
+Hi {{ buyer | first_name }},
+
+{% if waiting_for == "promise" %}
+Following up on {{ deal }}, as promised{% if note %}:
+
+{{ note | quote }}
+{% else %}.
+{% endif %}
+
+[Add what you promised here.]
+{% elif asked == "call_requested" %}
+Thanks for asking for a call about {{ deal }}. Happy to talk: would [day and time] work for you?
+{% else %}
+Thanks for your {% if asked == "diligence_question" %}question{% if topic %} about {{ topic }}{% endif %}{% else %}message{% endif %} on {{ deal }}{% if note %}:
+
+{{ note | quote }}
+{% else %}.
+{% endif %}
+
+[Your answer.]
+{% endif %}
+
+Best,
+{{ broker | first_name }}

@@ -1,0 +1,6 @@
+{# R5: buyers keep passing for the same reason. Reasons come most common first. #}
+Talk to the seller about
+{% for r in reasons %}
+{{ r.reason | reason }} ({{ r.count }} passes){{ ", " if loop.revindex > 2 else (" and" if loop.revindex == 2 else "") }}
+{% endfor %}
+in the last 3 weeks

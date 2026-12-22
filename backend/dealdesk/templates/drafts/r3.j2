@@ -1,0 +1,17 @@
+{# R3: chase the seller, listing everything outstanding, oldest first. #}
+{% set n = items | length + blockers | length %}
+Hi {{ (seller or "there") | first_name }},
+
+A quick nudge on {{ deal }}. Buyers are asking, and {{ "this is" if n == 1 else "these are" }} still outstanding:
+
+{% for i in items %}
+- {{ i.label }} (requested {{ i.days | days }} ago)
+{% endfor %}
+{% for b in blockers %}
+- {{ b.description }} (open for {{ b.days | days }})
+{% endfor %}
+
+Could you send {{ "it" if n == 1 else "them" }} over this week, or tell me what's in the way?
+
+Thanks,
+{{ broker | first_name }}

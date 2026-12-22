@@ -35,6 +35,7 @@ class StepStatus(StrEnum):
     DONE = "done"
     DISMISSED = "dismissed"
     SNOOZED = "snoozed"
+    RESOLVED = "resolved"  # the trigger stopped firing before the broker acted on the step
 
 
 class DismissReason(StrEnum):
@@ -76,6 +77,7 @@ class NextStep(Base):
             "(status = 'snoozed') = (snooze_until IS NOT NULL)", name="snoozed_has_date"
         ),
         # Don't propose the same rule + deal + buyer again while one is still open (SPEC F2).
+        # Done, dismissed and resolved steps are closed.
         Index(
             "uq_next_step_one_open",
             "rule_id",

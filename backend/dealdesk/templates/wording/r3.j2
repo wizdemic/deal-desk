@@ -1,0 +1,5 @@
+{# R3: the seller owes items or has blockers open, all more than 5 days. #}
+{% set outstanding = (items | map(attribute="label") | list) + (blockers | map(attribute="description") | list) %}
+{% set oldest = ((items | map(attribute="days") | list) + (blockers | map(attribute="days") | list)) | max %}
+{% set more = outstanding | length - 1 %}
+Chase the seller for {{ outstanding[0] | clip(60) }}{% if more %} and {{ more }} more{% endif %}: overdue up to {{ oldest | days }}

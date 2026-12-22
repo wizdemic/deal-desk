@@ -30,6 +30,7 @@ from dealdesk.models.core import DealStage
 from dealdesk.models.events import Channel, Direction, EventType, PassReason, SourceSystem
 from dealdesk.models.seller import ChecklistStatus
 from dealdesk.models.simulation import TimelineKind
+from dealdesk.steps import sync as sync_steps
 
 
 class TimelineError(ValueError):
@@ -40,12 +41,15 @@ class TimelineError(ValueError):
 class AdvanceResult:
     clock: SimClock
     released: Counter[str] = field(default_factory=Counter)  # timeline kind -> items applied
+    steps: Counter[str] = field(default_factory=Counter)  # next steps created, resolved...
 
 
 def advance_week(session: Session, week: int) -> AdvanceResult:
-    """Advance the clock to `week`, then apply every scripted item due before the new 'now'."""
+    """Advance the clock to `week`, apply every scripted item due before the new 'now', then
+    bring the next steps up to date with what was released (F2)."""
     clock = advance_to(session, week)
-    return AdvanceResult(clock=clock, released=release_due(session, clock.sim_now))
+    released = release_due(session, clock.sim_now)
+    return AdvanceResult(clock=clock, released=released, steps=sync_steps(session))
 
 
 def release_due(session: Session, until: datetime) -> Counter[str]:

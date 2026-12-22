@@ -1,0 +1,28 @@
+{# R5: ask the seller for a conversation about the objection buyers keep raising. #}
+{% set asks = {
+    "valuation": "whether the asking price still matches what buyers will pay",
+    "financials_unverified": "getting the financials verified, for example with bank statements or an accountant's review",
+    "customer_concentration": "how much of the revenue depends on the largest customers",
+    "supplier_dependence": "how dependent the business is on its key suppliers",
+    "owner_dependence": "how much of the business runs through you, and a handover plan",
+    "declining_trend": "the recent trend and what's behind it",
+    "model_or_niche_fit": "how the listing positions the business",
+    "deal_size": "the deal size, and whether terms such as seller financing would help",
+    "timing": "timing, and when you'd want to close",
+} %}
+{% set top = reasons[0] %}
+Hi {{ (seller or "there") | first_name }},
+
+An update on {{ deal }}: over the last three weeks, {{ top.count }} buyers passed for the same reason ({{ top.reason | reason }}).
+
+I'd like to talk through {{ asks[top.reason] }}.
+{% if reasons | length > 1 %}
+{% for r in reasons[1:] %}
+{{ r.count }} buyers also raised {{ r.reason | reason }}, so I'd like to cover {{ asks[r.reason] }} too.
+{% endfor %}
+{% endif %}
+
+Do you have 20 minutes this week?
+
+Thanks,
+{{ broker | first_name }}

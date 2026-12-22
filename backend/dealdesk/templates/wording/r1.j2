@@ -1,0 +1,10 @@
+{# R1: a buyer is waiting on the broker. One line; whitespace is collapsed after rendering. #}
+{% if waiting_for == "promise" %}
+You told {{ buyer }} you'd get back to them {{ hours | ago }}{% if note %} ("{{ note | clip(60) }}"){% endif %}
+{% elif asked == "diligence_question" %}
+{{ buyer }} asked {% if topic %}about {{ topic }}{% else %}a diligence question{% endif %} {{ hours | ago }} and hasn't had a reply
+{% elif asked == "call_requested" %}
+{{ buyer }} asked for a call {{ hours | ago }} and hasn't heard back
+{% else %}
+{{ buyer }} messaged {{ hours | ago }} and hasn't had a reply
+{% endif %}
