@@ -85,7 +85,7 @@ class Tally:
 class Result:
     """One extractor over one set of scenarios."""
 
-    extractor: str  # name and version, e.g. "rules.v1"
+    extractor: str  # name and version, e.g. "rules_extractor.v2"
     set_name: str  # "dev" | "held_out"
     scenarios: int = 0
     outcomes: list[Outcome] = field(default_factory=list)

@@ -112,7 +112,7 @@ class Extraction(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     doc_id: Mapped[int] = mapped_column(ForeignKey("source_document.id"))
     extractor: Mapped[str] = mapped_column(String(32))  # "rules" | "llm"
-    extractor_version: Mapped[str] = mapped_column(String(64))  # e.g. "rules.v1"
+    extractor_version: Mapped[str] = mapped_column(String(64))  # e.g. "rules_extractor.v2"
     status: Mapped[ExtractionStatus] = mapped_column(str_enum(ExtractionStatus, "status"))
     items_json: Mapped[list[dict]] = mapped_column(JSONB, default=list)  # ProposedItems
     latency_ms: Mapped[int | None] = mapped_column()

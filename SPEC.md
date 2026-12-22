@@ -165,7 +165,7 @@ A **Log** dialog opened from anywhere with `L` (or the header's Log button). It'
   1. Upload → store a `SourceDocument` (raw bytes, SHA-256 hash, type, uploader).
   2. **Deduplicate by hash.** Re-uploading the same file is a no-op and links to the existing doc.
   3. **Parse into `Message(sender, sent_at, text, line_ref, source_system, external_id)`** with deterministic parsers. Messages whose `(source_system, external_id)` already exists are skipped (per-message dedupe across overlapping exports):
-     - Email: Python's `email` module (`From`, `To`, `Date`, `Subject`); strip quoted replies (`>` lines, "On … wrote:" blocks).
+     - Email: Python's `email` module (`From`, `To`, `Date`, `Subject`); the plain-text part, else the HTML part with its tags removed; strip quoted replies ("On … wrote:", even wrapped over two or three lines; "-----Original Message-----"; a "From: … Sent:" header block; a long underline; `>` lines) and the signature after "-- ". The parser is built (`importers/email_file.py`, slice 2 step 2, used by the golden files); importing email arrives with step 6.
      - Chat export: one line regex `^\[?(date),? (time)\]? ?-? ?(name): (text)$`, covering both phone formats (`22/12/2026, 14:05 - Dana: …` and `[22/12/2026, 14:05:12] Dana: …`); lines that don't match continue the previous message. Attachment markers (`<Media omitted>`, `<attached: file>`, `file (file attached)`) become attachment placeholders with the file name.
      - Transcript: `webvtt-py` for cues; speaker from `<v Name>` tags or a `Name:` prefix.
      - CSV: column mapping screen (remembered per file layout).
@@ -181,7 +181,7 @@ A **Log** dialog opened from anywhere with `L` (or the header's Log button). It'
 - **1:1 chats only.** With two buyers in one chat, a reply has no single recipient (F0.11), so a file with more than one buyer is refused; the others can be marked "not a buyer". Sellers are "not a buyer" until `Seller` identities exist.
 - **What's written:** the `SourceDocument`; every new `Message` as written in the file (a `line_ref`, the sender's label, `external_id` = a hash of sender, time, text and attachment); and one `message` event per message from the broker or the buyer, on WhatsApp, outbound or inbound, at the time it was sent. Events store the parser and importer versions (`chat_export.v1`, `chat_import.v1`). Imported inbound messages count like any other: an unanswered one can raise R1.
 - **What goes to review (F0.6):** a sender left for later (their messages and yours wait, with no events, until answered), messages dated after the sim's now (file times are read as sim time, UTC), and unreadable lines (the file is kept as it was).
-- **Limits for now:** `.txt` only (a `.zip` export with media comes with attachments, step 2), 2 MB (sent as base64 in JSON, so no form-upload dependency), no extraction yet: questions, promises and passes are detected once the extractor lands (step 2).
+- **Limits for now:** `.txt` only (a `.zip` export with media isn't read yet; the extractor already matches attachment names, so it can come with the wiring step), 2 MB (sent as base64 in JSON, so no form-upload dependency), no extraction yet: the extractor is built (step 2) but doesn't run on imports until the wiring step before step 3 (§10).
 
 #### F0.5 Rule extractor (default `Extractor`)
 Plain functions run on each message. Every match records the exact text that triggered it.
@@ -190,18 +190,21 @@ Plain functions run on each message. Every match records the exact text that tri
 |---|---|---|
 | Direction and response time | Sender is broker or buyer; timestamps | `inbound`/`outbound` events, reply latency |
 | Buyer-initiated thread | First message in a thread for that deal is from the buyer (definition in F1) | `buyer_initiated` flag |
-| Diligence question | Buyer message containing `?` + topic keyword list (`churn`, `mrr`, `cac`, `ltv`, `inventory`, `supplier`, `refund`, `traffic`, `seo`, `owner hours`, `staff`, `margin`, `ad spend`, …) | `diligence_question(topic)` |
+| Diligence question | Buyer sentence that is asked (ends in `?`, or opens like a question: "can you", "what's", "I'd like to understand") + topic keyword list (`churn`, `mrr`, `cac`, `ltv`, `inventory`, `supplier`, `refund`, `traffic`, `seo`, `owner hours`, `staff`, `margin`, `ad spend`, …) | `diligence_question(topic)`, the first topic named |
 | Meeting request | Phrases ("jump on a call", "hop on a video call", "meet the founder", "schedule") + `dateparser` for dates | `call_requested(date?)` |
-| Offer / LOI | `offer`, `LOI`, `letter of intent` near a money amount | `offer(amount)` |
-| Pass | Pass phrases ("we'll pass", "not for us", "going to step back") → reason by **keyword scoring** against the pass-reason taxonomy | `pass(reason, score)`; no keyword hit → `other` + review |
-| Funds | Money regex (`$400k`, `400,000`, `0.4M`) **and** number words ("four hundred grand", via a word-to-number helper) within a context window of fund words (`cash`, `liquid`, `set aside`, `proof of funds`, `loan`, `investor`, `fund`) | `fact(funds, amount, financing_type)`, status *claimed* |
-| Past acquisitions | Phrases ("I've bought", "acquired", "my portfolio", "previous acquisition") | `fact(past_acquisition)` claimed, needs review |
-| Promise (either side) | Commitment phrases from the broker ("I'll send", "will get you", "let me check") or the buyer ("I'll send proof of funds", "I'll come back to you by Friday") + `dateparser` for a due date | Broker: `open_ask_on_broker(what, due?)` (feeds R1, or R9 when said on a call). Buyer: `buyer_promise(what, due?)` (feeds R10) |
-| Reply-channel request | Buyer message asking to move channel ("email me at", "send it to my email", "message me on my phone", "reply here") + the address if given | `reply_channel_request(channel, address?)`, proposed; the broker confirms (F0.11) |
+| Offer / LOI | Offer words (`offer`, "would the seller take", `LOI`, `letter of intent`) in the same sentence as a buyer's amount, within 60 characters; never a measure of the business ("$38k MRR", "revenue of $1.2m") | `offer(amount, loi)`; a range is offered at its low end, for review |
+| Pass | Pass phrases ("we'll pass", "not for us", "going to step back"), not handing on ("I'll pass it on", "pass this to my partner") → reason by **keyword scoring** against the pass-reason taxonomy | `pass(reason, score)`; no keyword hit or a tie → `other` + review |
+| Funds | Money regex (`$400k`, `400,000`, `0.4M`) **and** number words ("four hundred grand", via a word-to-number helper) within a context window of fund words (`cash`, `liquid`, `set aside`, `proof of funds`, `loan`, `investor`, `fund`), nearer than any offer word; a ruled-out fund word ("no outside financing") doesn't count | `fact(funds, amount, financing_type)`, status *claimed*; financing `cash`, `loan`, `investor` or `mixed` |
+| Past acquisitions | Phrases ("I've bought", "we acquired", "my portfolio", "previous acquisition"), or "we bought" with a business after it ("we bought a scheduling tool", not "we bought ads") | `fact(past_acquisition)` claimed, needs review |
+| Promise (either side) | Commitment phrases from the broker ("I'll send", "will get you", "let me check", "I'll walk you through") or the buyer ("I'll send proof of funds", "I'll come back to you by Friday", "an LOI to follow by end of week") + a due date; a buyer's "I'll get back to you" and anything "to follow" count only with a date; a question is never a promise | Broker: `open_ask_on_broker(what, due?)` (feeds R1, or R9 when said on a call). Buyer: `buyer_promise(what, due?)` (feeds R10) |
+| Reply-channel request | Buyer message asking to move channel ("email me at", "send it to my email", "WhatsApp me", "reply here") + the address if given (an email in lowercase; a phone as digits with its country-code plus) | `reply_channel_request(channel, address?)`, proposed; the broker confirms (F0.11) |
 | Attachment | File name matched against checklist item labels and aliases ("P&L", "cohort", "inventory") | From the seller: checklist item `received` (proposed). From the broker to a buyer: `sent_document(item)`, which keeps a matching broker promise |
 | Intent signals | Phrase lists per signal (offer talk, funds stated, documents asked, pass phrases), used by the call summary (F4) | `intent_signal(kind, matched_text)` |
 
-- Detectors live in `extract/rules/` and are **versioned** (`rules_extractor.v1`). The extractor version is stored with every proposed item.
+- Detectors live in `extract/rules/` and are **versioned** (`rules_extractor.v2`). The extractor version is stored with every proposed item.
+- **Dates** ("by Friday", "end of week", "early next week") are read from when the message was sent, never the real clock or the sim's now. Common idioms are read by Dealdesk's own rules (end of week = Friday, early next week = Monday, end of month = its last day); the rest go to `dateparser`, preferring future dates.
+
+**Built in slice 2, step 2.** Nine detectors (question, call request, offer, pass, promise, funds, past acquisition, reply-channel request, document) in `extract/rules/`, each a plain function over one message, aiming for precision over recall. Every item quotes its message word for word, and the **quote check** sends any item whose quote isn't in its message (or attachment name) to review, whichever extractor made it. Not built yet: direction and buyer-initiated (the importers already know them), and intent signals (step 3). The extractor doesn't run on imports yet: proposals reach the broker after the wiring step (§10).
 - Expect **high precision, uneven recall**: good on emails and chat, weaker on spoken transcripts. Missed signals are caught by the broker through quick-log. This recall gap is what the optional LLM extractor will be judged against (§8, ADR-001).
 
 #### F0.6 Review queue
@@ -433,9 +436,13 @@ A prose summary, and better recall on speech, are the expected use for the LLM e
 | Import | The same chat exported again later, overlapping the first | Only messages not already stored are added (per-message external id) |
 | Import | Group chat (two or more buyers) | Refused for now: 1:1 chats only; the other senders can be marked "not a buyer" |
 | Import | Messages dated after the sim's now | Stored, held in review; they become events only once the clock has passed them |
-| Import | Chat export with media (`.zip`) | Not yet: export without media; attachments arrive in step 2 |
+| Import | Chat export with media (`.zip`) | Not yet: export without media; the file names of attachments in a `.txt` export are kept and matched (F0.5) |
 | Import | Message mentions 2 deals | Events go to the deal picked at upload; mentions of another deal's slug are flagged for review |
 | Extraction | Money amount with no fund-context words | Ignored (avoids treating "$400k ARR" as funds) |
+| Extraction | A fund word ruled out ("no outside financing needed") | Not counted as a financing type; the nearest fund word that is claimed is used |
+| Extraction | "I'll pass it on" / "I'll pass this to my partner" | Not a pass |
+| Extraction | A date relative to when it was said ("by Friday") | Read from the message's sent time; a question ("Shall I send it Friday?") is never a promise |
+| Extraction | A quote that isn't in its message | The item goes to review (quote check), whichever extractor made it |
 | Extraction | Pass message with no keyword match | Reason `other` + review item to pick a reason |
 | Extraction | Extractor version changes | Old items keep their version; re-run per doc on request. No silent re-processing |
 | Log form | A buyer who isn't in the list | Offered as "+ New buyer"; a name that already exists is refused, so one person never becomes two buyers |
@@ -495,17 +502,19 @@ sim/platform/  (dev only: the simulated marketplace, its own process; talks to t
   ```python
   class Extractor(Protocol):
       name: str          # "rules" | "llm"
-      version: str       # e.g. "rules.v1", "llm.qwen7b.extract-v2"
-      def extract(self, messages: list[Message], ctx: DealContext) -> list[ProposedItem]: ...
+      version: str       # e.g. "rules_extractor.v2", "llm.qwen7b.extract-v2"
+      def extract(self, messages: list[InputMessage], ctx: DealContext) -> list[ProposedItem]: ...
 
   class ProposedItem(BaseModel):
-      kind: Literal["event", "fact", "open_ask", "blocker"]
-      payload: dict
+      kind: ItemKind         # diligence_question, call_requested, offer, pass, broker_promise,
+                             # buyer_promise, funds, past_acquisition, reply_channel_request, document
+      payload: dict          # what the kind needs: {"topic": "churn"}, {"amount": 230000}
       matched_text: str      # must appear word for word in the source
-      line_ref: str          # line number or mm:ss
+      line_ref: str          # "line 12", an email's file or id, or mm:ss
       extractor: str
       needs_review: bool
   ```
+  `InputMessage(line_ref, role, sent_at, text, attachment?)` is what importers and golden files turn their messages into, so extractors and their evaluation never need the database. Each kind becomes an event, a fact or a step when accepted.
   Everything after extraction (review queue, accept flow, claimed/verified, rules, tiers) **doesn't know or care which extractor** produced an item.
 - **Extractor routing:** config per input type, e.g. `{email: rules, chat: rules, transcript: rules}`. Switching transcripts to `llm` is a config change, made only if ADR-001's bar is met.
 - **Job queue:** a Postgres `jobs` table polled by a worker with `SELECT … FOR UPDATE SKIP LOCKED`. No Redis. Used for large imports and LLM runs. Jobs are idempotent: key = `(doc_hash, extractor_version)`.
@@ -567,7 +576,13 @@ New event types in slice 2: `buyer_promise`, `sent_document`, `reply_channel_set
 - **No real company, person or marketplace names.** The marketplace is called "the platform" or a fictional name.
 
 ### Golden scenarios (hand-written)
-~10 scenarios written by Nigel from real-world experience (anonymised), each with **expected extractions** (`expected.json`) and **expected tier/next-step outputs**. Examples:
+Real input files (a chat export, or `.eml` emails) and what a careful broker would log from them, one folder each under `backend/golden/`, with a `scenario.json`: who's who, the checklist, the expected items (message, kind, the fields that must match) and traps (messages that look like an item but aren't). `golden/README.md` has the format and a worked example. Loading is strict: a typo (an unknown kind, a line with no message) refuses the scenario instead of scoring the extractor wrong.
+
+Two sets (built in slice 2, step 2):
+- **dev** (6 scenarios, 3 chat, 3 email, written with the detectors): tuned against, so its score flatters them.
+- **held_out** (4 or more, written by Nigel from real-world experience, anonymised, without looking at the detectors): never tuned against, and Claude never reads it. The precision bar is checked here.
+
+Expected tier and next-step outputs join when F3 and the rule changes need them. Scenarios to cover over time:
 - Serious SaaS operator asks churn and CAC questions over email → tier A once funds are verified
 - Buyer claims $1M cash on a call but ghosted 2 firm deals → capped / Unqualified
 - E-com deal gets 3 "inventory cycle / financials unverified" passes → R5 fires
@@ -580,11 +595,12 @@ New event types in slice 2: `buyer_promise`, `sent_document`, `reply_channel_set
 Each scenario covers at least one of: email, chat, transcript, platform message.
 
 ### Evaluation harness
-`scripts/eval_extractors.py --extractor rules [--extractor llm]`
-- Runs each extractor over the golden files and compares the output with `expected.json` field by field.
-- Reports **precision, recall and F1 per input type and per item kind**, plus mean latency and (for LLM) quote-check failure rate.
-- The output table is saved to `docs/eval/YYYY-MM-DD-<extractor>.md`, so results become evidence in ADR-001.
-- Runs in CI (pytest) for the rule extractor, so changes to keyword lists can't quietly reduce precision.
+`python scripts/eval_extractors.py [--extractor rules] [--set dev|held_out] [--no-save]` (built in slice 2, step 2; an `llm` extractor joins if it's built)
+- Runs the extractor over each set and pairs its proposals with the expected items, one to one: same message, same kind, every listed field equal. A paired proposal is a hit, an unpaired one a false positive, an unpaired expectation a miss. A right kind with a wrong field is both, marked "wrong field". Proposals sent to review count like any other.
+- Reports **precision, recall and F1 per input type and per item kind**, how many went to review, and mean extraction time (later, for LLM: quote-check failures).
+- The report is saved to `docs/eval/YYYY-MM-DD-<extractor version>.md`, so results become evidence in ADR-001. The dev set lists every wrong and missed item; **the held-out set is numbers only**, so reading the report can't tune to it.
+- Runs in CI as pytest: rule precision ≥0.9 on chats and on emails in the held-out set (skipped until the set exists), and the same floor on the dev set, so changes to keyword lists can't quietly reduce precision.
+- **Results so far (dev set):** v1 had precision 0.82 on chats and 0.85 on emails (recall 0.74); after tuning, `rules_extractor.v2` has 1.00 and 0.93. On the seed's 687 messages, v2 proposes the same items as v1. The held-out score is still to come.
 
 ---
 
@@ -615,7 +631,8 @@ steps, and acting on a step changes what the next digest shows. ✅ Done (2026-1
 | # | Step | Done when |
 |---|---|---|
 | 1 | Importer core + chat-export import + review queue (F0.4, F0.6) | A chat export imports with senders matched or asked; a sender left for later lands in review; importing it again adds nothing |
-| 2 | Rule extractor + golden scenarios + evaluation harness (F0.5, §9) | Precision ≥0.9 on email and chat golden files, checked in CI |
+| 2 | Rule extractor + golden scenarios + evaluation harness (F0.5, §9) | Precision ≥0.9 on email and chat golden files, checked in CI. Built (2026-12-23); the bar waits for the held-out set |
+| 2½ | Run the extractor on imports | Planned before step 3. An imported message already has a `message` event, and a second, typed event would count the contact twice (F1 funnel) and confuse R1; likely one event per message, typed by what the extractor found, with the rest proposed |
 | 3 | Transcripts, call summaries, R9 and R10 (F4) | A delivered transcript shows intent, promises and next steps, each linked to its timestamp; Follow up opens a draft |
 | 4 | Reply channel + composer (F0.11), with chat-app hand-off and copy | Replying from a step logs the outbound event and clears it; a buyer's channel request can be confirmed |
 | 5 | Simulated platform: listings, chat page, playback, webhook ingest, sending back (F0.10) | Playing a week puts buyer messages on Today within seconds; a reply sent from Dealdesk shows in the platform chat; dropped and doubled webhooks lose or double nothing |

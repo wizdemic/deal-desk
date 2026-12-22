@@ -74,13 +74,13 @@ class ProposedItem(BaseModel):
     payload: dict  # what the kind needs: {"topic": "churn"}, {"amount": 230000}
     matched_text: str  # must appear word for word in the message (the quote check)
     line_ref: str  # the message it came from
-    extractor: str  # name and version, e.g. "rules.v1"
+    extractor: str  # name and version, e.g. "rules_extractor.v2"
     needs_review: bool = False  # unsure, or failed the quote check: the broker decides
 
 
 class Extractor(Protocol):
     name: str  # "rules" | "llm"
-    version: str  # e.g. "rules.v1"
+    version: str  # e.g. "rules_extractor.v2"
 
     def extract(self, messages: list[InputMessage], ctx: DealContext) -> list[ProposedItem]: ...
 

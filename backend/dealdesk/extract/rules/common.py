@@ -2,7 +2,9 @@
 
 from dealdesk.extract.items import InputMessage, ItemKind, ProposedItem
 
-VERSION = "rules.v2"  # v2: tuned on the dev golden set (2026-12-23)
+# The name SPEC F0.5 gives it, apart from the next-step rules' own "rules.v1" (dealdesk/rules/).
+# v1 was named "rules.v1" in code; v2 was tuned on the dev golden set (2026-12-23).
+VERSION = "rules_extractor.v2"
 
 
 def propose(

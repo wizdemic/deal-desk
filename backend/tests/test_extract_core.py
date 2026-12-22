@@ -166,7 +166,7 @@ def test_the_rule_extractor_runs_each_detector_on_each_message_in_order():
         ("line 1", "something never said", True),  # the quote check caught it
         ("line 2", "something never said", True),
     ]
-    assert (extractor.name, extractor.version) == ("rules", "rules.v2")
+    assert (extractor.name, extractor.version) == ("rules", "rules_extractor.v2")
 
 
 def test_with_no_detectors_it_proposes_nothing():
