@@ -1,13 +1,15 @@
-// The app's frame: header (name, clock, broker switcher) and the pages under it.
+// The app's frame: header (name, page links, quick-log, clock, broker switcher) and the pages.
 
-import { AppShell, Group, Text, Title } from "@mantine/core";
+import { Anchor, AppShell, Group, Text, Title } from "@mantine/core";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Link, Navigate, Route, Routes, useMatch } from "react-router";
 
 import { BrokerProvider, BrokerSwitcher } from "./broker";
+import { CampaignsPage } from "./CampaignsPage";
 import { ClockBar } from "./ClockBar";
 import { DealPage } from "./DealPage";
 import { DealsPage } from "./DealsPage";
+import { DigestPage } from "./DigestPage";
 import { QuickLog } from "./QuickLog";
 
 // Stress tests and design prototypes: loaded only in dev, so the production build leaves them out.
@@ -20,7 +22,12 @@ export function App() {
         <AppShell header={{ height: 56 }} padding="md">
           <AppShell.Header>
             <Group h="100%" px="md" justify="space-between">
-              <Title order={4}>Dealdesk</Title>
+              <Group gap="lg">
+                <Title order={4}>Dealdesk</Title>
+                <HeaderLink to="/digest" label="Round-up" />
+                <HeaderLink to="/deals" label="Deals" />
+                <HeaderLink to="/campaigns" label="Campaigns" />
+              </Group>
               <Group gap="lg">
                 <QuickLog />
                 <ClockBar />
@@ -31,8 +38,11 @@ export function App() {
           <AppShell.Main>
             <Routes>
               <Route path="/" element={<Navigate to="/deals" replace />} />
+              <Route path="/digest" element={<DigestPage />} />
+              <Route path="/digest/:week" element={<DigestPage />} />
               <Route path="/deals" element={<DealsPage />} />
               <Route path="/deals/:slug" element={<DealPage />} />
+              <Route path="/campaigns" element={<CampaignsPage />} />
               {Prototypes && (
                 <Route
                   path="/prototypes/*"
@@ -49,5 +59,21 @@ export function App() {
         </AppShell>
       </BrokerProvider>
     </BrowserRouter>
+  );
+}
+
+/** A header link, bold while you're on that page or one under it (a deal is under Deals). */
+function HeaderLink({ to, label }: { to: string; label: string }) {
+  const active = useMatch(`${to}/*`) !== null;
+  return (
+    <Anchor
+      component={Link}
+      to={to}
+      size="sm"
+      c={active ? undefined : "dimmed"}
+      fw={active ? 600 : 400}
+    >
+      {label}
+    </Anchor>
   );
 }
