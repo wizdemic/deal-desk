@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from dealdesk.api.brokers import CurrentBroker
 from dealdesk.clock import sim_now
 from dealdesk.db import SessionDep
-from dealdesk.models import Buyer, Deal, NextStep
+from dealdesk.models import Buyer, Deal, Event, NextStep
 from dealdesk.models.next_steps import DismissReason, RuleId, StepStatus
 from dealdesk.steps import OPEN, sync
 
@@ -71,7 +71,8 @@ class StepOut(BaseModel):
     status: StepStatus
     dismiss_reason: DismissReason | None
     snooze_until: datetime | None
-    created_at: datetime
+    since: datetime | None  # when the oldest event behind it happened, e.g. the wait's start
+    created_at: datetime  # when Dealdesk proposed it (the next sync after it began)
     status_changed_at: datetime | None
 
 
@@ -151,6 +152,10 @@ def _out(session: Session, steps: list[NextStep]) -> list[StepOut]:
     buyers = dict(
         session.execute(select(Buyer.id, Buyer.display_name).where(Buyer.id.in_(buyer_ids))).all()
     )
+    event_ids = {e["id"] for s in steps for e in s.evidence_json if e["kind"] == "event"}
+    happened = dict(
+        session.execute(select(Event.id, Event.occurred_at).where(Event.id.in_(event_ids))).all()
+    )
     return [
         StepOut(
             id=s.id,
@@ -164,6 +169,10 @@ def _out(session: Session, steps: list[NextStep]) -> list[StepOut]:
             status=s.status,
             dismiss_reason=s.dismiss_reason,
             snooze_until=s.snooze_until,
+            since=min(
+                (happened[e["id"]] for e in s.evidence_json if e["kind"] == "event"),
+                default=None,
+            ),
             created_at=s.created_at,
             status_changed_at=s.status_changed_at,
         )

@@ -204,6 +204,7 @@ def test_the_list_syncs_first_and_shows_my_deals_by_default(client, world):
     assert mine["buyer"] == {"id": world.ava.id, "name": "Ava Lindqvist"}
     assert mine["status"] == "proposed"
     assert mine["evidence"][0]["kind"] == "event"
+    assert mine["since"] == "2027-01-15T12:00:00Z"  # when Ava asked, not when the step began
 
     assert len(get_steps(client, world.nigel, scope="firm")) == 2
     [theirs] = get_steps(client, world.nigel, deal="mosswick-seo-studio")

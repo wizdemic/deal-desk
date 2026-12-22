@@ -2,7 +2,7 @@
 
 import { Anchor, AppShell, Group, Text, Title } from "@mantine/core";
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes, useMatch } from "react-router";
+import { BrowserRouter, Link, Route, Routes, useMatch } from "react-router";
 
 import { BrokerProvider, BrokerSwitcher } from "./broker";
 import { CampaignsPage } from "./CampaignsPage";
@@ -11,6 +11,7 @@ import { DealPage } from "./DealPage";
 import { DealsPage } from "./DealsPage";
 import { DigestPage } from "./DigestPage";
 import { QuickLog } from "./QuickLog";
+import { TodayPage } from "./TodayPage";
 
 // Stress tests and design prototypes: loaded only in dev, so the production build leaves them out.
 const Prototypes = import.meta.env.DEV ? lazy(() => import("./prototypes")) : null;
@@ -23,7 +24,10 @@ export function App() {
           <AppShell.Header>
             <Group h="100%" px="md" justify="space-between">
               <Group gap="lg">
-                <Title order={4}>Dealdesk</Title>
+                <Anchor component={Link} to="/" underline="never" c="inherit">
+                  <Title order={4}>Dealdesk</Title>
+                </Anchor>
+                <HeaderLink to="/" label="Today" end />
                 <HeaderLink to="/digest" label="Round-up" />
                 <HeaderLink to="/deals" label="Deals" />
                 <HeaderLink to="/campaigns" label="Campaigns" />
@@ -37,7 +41,7 @@ export function App() {
           </AppShell.Header>
           <AppShell.Main>
             <Routes>
-              <Route path="/" element={<Navigate to="/deals" replace />} />
+              <Route path="/" element={<TodayPage />} />
               <Route path="/digest" element={<DigestPage />} />
               <Route path="/digest/:week" element={<DigestPage />} />
               <Route path="/deals" element={<DealsPage />} />
@@ -62,9 +66,12 @@ export function App() {
   );
 }
 
-/** A header link, bold while you're on that page or one under it (a deal is under Deals). */
-function HeaderLink({ to, label }: { to: string; label: string }) {
-  const active = useMatch(`${to}/*`) !== null;
+/**
+ * A header link, bold while you're on that page or one under it (a deal is under Deals).
+ * `end`: only that exact page, for Today at "/", which every page is under.
+ */
+function HeaderLink({ to, label, end = false }: { to: string; label: string; end?: boolean }) {
+  const active = useMatch(end ? to : `${to}/*`) !== null;
   return (
     <Anchor
       component={Link}

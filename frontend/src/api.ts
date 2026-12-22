@@ -276,7 +276,8 @@ export type Step = {
   status: StepStatus;
   dismiss_reason: DismissReason | null;
   snooze_until: string | null;
-  created_at: string;
+  since: string | null; // when the oldest event behind it happened: a wait's start
+  created_at: string; // when Dealdesk proposed it
   status_changed_at: string | null;
 };
 

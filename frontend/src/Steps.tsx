@@ -13,13 +13,25 @@ import { useBroker } from "./broker";
 import { useClock } from "./ClockBar";
 import { DISMISS_REASONS, simDatePlus, simDay, STEP_STATUSES } from "./format";
 
-/** The acting broker's open steps, by id. Fetching them also syncs them with the latest data. */
+/** The acting broker's open steps. Fetching them also syncs them with the latest data. */
+function myStepsQuery(brokerId: number) {
+  return {
+    queryKey: ["steps", brokerId],
+    queryFn: () => api<Step[]>("/steps?scope=mine", { brokerId }),
+  };
+}
+
+export function useMyStepList() {
+  const { broker } = useBroker();
+  return useQuery(myStepsQuery(broker.id));
+}
+
+/** The same steps, by id. Still one fetch: TanStack Query runs `select` per caller. */
 export function useMySteps() {
   const { broker } = useBroker();
   return useQuery({
-    queryKey: ["steps", broker.id],
-    queryFn: () => api<Step[]>("/steps?scope=mine", { brokerId: broker.id }),
-    select: (steps) => new Map(steps.map((s) => [s.id, s])),
+    ...myStepsQuery(broker.id),
+    select: (steps: Step[]) => new Map(steps.map((s) => [s.id, s])),
   });
 }
 
