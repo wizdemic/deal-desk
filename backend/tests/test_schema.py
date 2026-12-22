@@ -19,15 +19,19 @@ from dealdesk.models import (
     Deal,
     Event,
     Fact,
+    Message,
     NextStep,
     Qualification,
+    ReviewItem,
     SimClock,
+    SourceDocument,
 )
 from dealdesk.models.buyer import FactKind, FactStatus, VerifiedHow
 from dealdesk.models.campaign import CampaignType, ExpectedDirection, FunnelMetric
 from dealdesk.models.core import BusinessModel
-from dealdesk.models.events import EventType, PassReason, SourceSystem
+from dealdesk.models.events import DocumentKind, EventType, PassReason, SourceSystem
 from dealdesk.models.next_steps import DismissReason, RuleId, StepStatus, Tier
+from dealdesk.models.review import ReviewKind, ReviewStatus
 from dealdesk.models.seller import ChecklistStatus
 
 T0 = datetime(2027, 1, 4, 9, 0, tzinfo=UTC)  # a fixed sim time: Monday of sim week 1
@@ -296,3 +300,105 @@ def test_confidence_pulse_is_scored_1_to_5(db: Session, score: int) -> None:
         broker_id=broker.id, deal_id=deal.id, sim_week=1, score=score, answered_at=T0
     )
     assert_rejected(db, pulse, "ck_confidence_pulse_score_1_to_5")
+
+
+# --- imports and the review queue ------------------------------------------------------------
+
+
+def add_document(db: Session, broker: Broker, deal: Deal) -> SourceDocument:
+    doc = SourceDocument(
+        kind=DocumentKind.CHAT,
+        filename="chat.txt",
+        sha256="a" * 64,
+        raw=b"22/12/2026, 14:05 - Dana: hi\n",
+        deal_id=deal.id,
+        uploaded_by_broker_id=broker.id,
+        uploaded_at=T0,
+    )
+    db.add(doc)
+    db.flush()
+    return doc
+
+
+def chat_message(doc: SourceDocument, external_id: str = "m1", **fields: object) -> Message:
+    return Message(
+        doc_id=doc.id,
+        line_ref="line 1",
+        sender_label="Dana",
+        sent_at=T0,
+        text="hi",
+        source_system=SourceSystem.CHAT_EXPORT,
+        external_id=external_id,
+        **fields,
+    )
+
+
+def test_same_imported_chat_message_cannot_be_stored_twice(db: Session) -> None:
+    broker = add_broker(db)
+    doc = add_document(db, broker, add_deal(db, broker))
+    db.add(chat_message(doc))
+    db.flush()
+
+    assert_rejected(db, chat_message(doc), "uq_message_source_system_external_id")
+
+
+def test_one_event_per_message(db: Session) -> None:
+    broker = add_broker(db)
+    doc = add_document(db, broker, add_deal(db, broker))
+    event = Event(occurred_at=T0, ingested_at=T0, broker_id=broker.id, type=EventType.MESSAGE)
+    db.add(event)
+    db.flush()
+    db.add(chat_message(doc, "m1", event_id=event.id))
+    db.flush()
+
+    assert_rejected(db, chat_message(doc, "m2", event_id=event.id), "uq_message_event_id")
+
+
+def test_closed_review_item_says_when(db: Session) -> None:
+    broker = add_broker(db)
+    db.add_all(  # open, or closed with when and who: both fine
+        [
+            ReviewItem(kind=ReviewKind.UNMATCHED_SENDER, created_at=T0),
+            ReviewItem(
+                kind=ReviewKind.UNMATCHED_SENDER,
+                status=ReviewStatus.DONE,
+                created_at=T0,
+                resolved_at=T0,
+                resolved_by_broker_id=broker.id,
+            ),
+        ]
+    )
+    db.flush()
+
+    assert_rejected(
+        db,
+        ReviewItem(kind=ReviewKind.UNMATCHED_SENDER, status=ReviewStatus.DONE, created_at=T0),
+        "ck_review_item_resolved_when_closed",
+    )
+
+
+def test_closed_review_item_says_who(db: Session) -> None:
+    assert_rejected(
+        db,
+        ReviewItem(
+            kind=ReviewKind.UNMATCHED_SENDER,
+            status=ReviewStatus.DISMISSED,
+            created_at=T0,
+            resolved_at=T0,
+        ),
+        "ck_review_item_resolved_by_someone",
+    )
+
+
+def test_open_review_item_has_no_resolution(db: Session) -> None:
+    broker = add_broker(db)
+    assert_rejected(
+        db,
+        ReviewItem(
+            kind=ReviewKind.UNREADABLE_LINES,
+            created_at=T0,
+            resolved_at=T0,
+            resolved_by_broker_id=broker.id,
+        ),
+        "ck_review_item_resolved_when_closed",
+    )

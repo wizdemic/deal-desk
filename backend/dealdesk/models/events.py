@@ -1,4 +1,5 @@
-"""Imports and the event log: source documents, extraction runs and events (SPEC F0.4, §8)."""
+"""Imports and the event log: source documents, messages, extraction runs and events (SPEC F0.4,
+§8)."""
 
 from datetime import datetime
 from enum import StrEnum
@@ -116,6 +117,30 @@ class Extraction(Base):
     items_json: Mapped[list[dict]] = mapped_column(JSONB, default=list)  # ProposedItems
     latency_ms: Mapped[int | None] = mapped_column()
     ran_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # sim time
+
+
+class Message(Base):
+    """One message read from an import, kept as written (SPEC F0.4): a chat line for now.
+
+    Every message in a file is stored, matched or not, so nothing is lost (principle 6). A
+    message becomes an event once its chat's buyer is known; until then `event_id` is empty.
+    The same message in a later, overlapping export has the same source id and isn't stored
+    again.
+    """
+
+    __tablename__ = "message"
+    __table_args__ = (UniqueConstraint("source_system", "external_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    doc_id: Mapped[int] = mapped_column(ForeignKey("source_document.id"), index=True)
+    line_ref: Mapped[str] = mapped_column(String(32))  # where in the file: "line 12"
+    sender_label: Mapped[str] = mapped_column(String(255))  # as written: a name or a number
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # sim time
+    text: Mapped[str] = mapped_column(Text)
+    attachment: Mapped[str | None] = mapped_column(String(255))  # file name; "" if left out
+    source_system: Mapped[SourceSystem] = mapped_column(str_enum(SourceSystem, "source_system"))
+    external_id: Mapped[str] = mapped_column(String(255))
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("event.id"), unique=True)
 
 
 class Event(Base):
