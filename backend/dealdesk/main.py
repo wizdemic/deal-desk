@@ -10,8 +10,10 @@ from dealdesk.api import (
     clock,
     deals,
     digests,
+    imports,
     log,
     quicklog,
+    review,
     seller,
     steps,
     tracker,
@@ -24,8 +26,10 @@ app.include_router(brokers.router, prefix="/api")
 app.include_router(buyers.router, prefix="/api")
 app.include_router(deals.router, prefix="/api")
 app.include_router(digests.router, prefix="/api")
+app.include_router(imports.router, prefix="/api")
 app.include_router(log.router, prefix="/api")
 app.include_router(quicklog.router, prefix="/api")
+app.include_router(review.router, prefix="/api")
 app.include_router(seller.router, prefix="/api")
 app.include_router(steps.router, prefix="/api")
 app.include_router(tracker.router, prefix="/api")
