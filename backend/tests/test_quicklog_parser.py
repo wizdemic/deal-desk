@@ -26,7 +26,7 @@ def test_call_with_question_topic():
 
 
 def test_pass_with_reason_and_note():
-    entry = parse('@priya #petco pass:valuation "too pricey at 4x"')
+    entry = parse('@priya #larkfield pass:valuation "too pricey at 4x"')
     assert (entry.type, entry.pass_reason) == (EventType.PASS, PassReason.VALUATION)
     assert entry.direction is Direction.INBOUND  # buyers pass
     assert entry.note == "too pricey at 4x"

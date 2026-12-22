@@ -32,7 +32,10 @@ class World:
                 stage=DealStage.LIVE,
                 asking_price=Decimal(200_000),
             )
-            for name, slug in (("Bluepine Sync", "bluepine-sync"), ("Petco Box", "petco-box"))
+            for name, slug in (
+                ("Bluepine Sync", "bluepine-sync"),
+                ("Larkfield Box", "larkfield-box"),
+            )
         )
         db.add_all([self.ava, self.deal, self.other])
         db.flush()

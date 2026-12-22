@@ -1,7 +1,7 @@
 """Shorthand quick-log parser (SPEC F0.3): one line of text in, a structured entry out.
 
     @daniel #acme-saas call in q:churn "wants the cohort sheet"
-    @priya #petco pass:valuation "too pricey at 4x"
+    @priya #larkfield pass:valuation "too pricey at 4x"
 
 This step knows nothing about the database: `@daniel` stays the handle "daniel" and
 `#acme-saas` the slug "acme-saas". Matching them to real buyers and deals is the resolver's

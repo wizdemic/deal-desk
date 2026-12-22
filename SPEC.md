@@ -153,7 +153,7 @@ A **Log** dialog opened from anywhere with `L` (or the header's Log button). It'
 
 ```
 @daniel #acme-saas call in q:churn
-@priya #petco pass:valuation "too pricey at 4x"
+@priya #larkfield pass:valuation "too pricey at 4x"
 @sam #widgetco msg out via:whatsapp
 ```
 
